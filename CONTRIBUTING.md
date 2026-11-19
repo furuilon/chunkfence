@@ -25,7 +25,7 @@ python -m unittest discover -s tests -v
 chunkfence run --format json
 ```
 
-The smoke check writes only generated arrays to auto-cleaned temporary directories. Never add private scientific data, cloud credentials, or files copied from user datasets to tests or examples.
+The smoke check writes only generated arrays to system temporary directories and attempts cleanup when scenarios finish. If a worker cannot be confirmed stopped, temporary files may remain and the report marks that condition. Never add private scientific data, cloud credentials, or files copied from user datasets to tests or examples.
 
 ## Change expectations
 
