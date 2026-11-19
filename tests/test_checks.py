@@ -199,12 +199,12 @@ class ClassifyErrorTests(unittest.TestCase):
                 '"array":{"shape":[1],"shape":[2],"dtype":"float32"}',
                 1,
             ),
-            "NaN JSON constant": valid.replace('"mismatch_count":0', '"mismatch_count":NaN'),
+            "NaN JSON constant": valid.replace('"array":{"shape":[1]', '"array":{"shape":[NaN]', 1),
             "positive infinity JSON constant": valid.replace(
-                '"mismatch_count":0', '"mismatch_count":Infinity'
+                '"array":{"shape":[1]', '"array":{"shape":[Infinity]', 1
             ),
             "negative infinity JSON constant": valid.replace(
-                '"mismatch_count":0', '"mismatch_count":-Infinity'
+                '"array":{"shape":[1]', '"array":{"shape":[-Infinity]', 1
             ),
             "wrong index": _pass_frame(name, 2),
         }
