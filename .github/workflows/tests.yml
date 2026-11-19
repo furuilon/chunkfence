@@ -29,7 +29,16 @@ jobs:
         run: python -m pip install -e ".[check,dev]"
       - name: Lint
         run: python -m ruff check .
+      - name: Check formatting
+        run: python -m ruff format --check .
       - name: Run unit and synthetic integration tests
         run: python -m unittest discover -s tests -v
       - name: Build wheel and source distribution
         run: python -m build
+      - name: Verify distributions and install the built wheel
+        run: python .github/scripts/verify_distributions.py
+      - name: Smoke-test installed package entry points
+        run: |
+          chunkfence --version
+          chunkfence run --help
+          python -m chunkfence --version
