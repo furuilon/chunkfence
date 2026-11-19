@@ -383,6 +383,8 @@ class SuiteIntegrationTests(unittest.TestCase):
         self.assertEqual(report["scheduler"], "threads")
         self.assertIn(report["platform"], {"Windows", "Linux", "Darwin"})
         self.assertEqual(report["repeats_per_scenario"], 1)
+        self.assertIn("cleanup is attempted", report["storage_scope"])
+        self.assertIn("files may remain", report["storage_scope"])
         control = report["scenarios"][-1]
         self.assertEqual(control["id"], "dask-aligned-control")
         self.assertEqual(control["status"], "PASS")

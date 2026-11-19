@@ -11,6 +11,7 @@
 - Reject malformed pass metadata and unexpected protocol fields.
 - Exercise a real timed-out worker process and test the exact production stdout limit.
 - Keep timeout termination bounded if the operating system rejects worker termination, and report when temporary cleanup cannot be confirmed.
+- Describe temporary-directory cleanup as best-effort so the JSON environment summary does not promise deletion after an unconfirmed worker termination.
 
 ## 0.1.0 — unreleased
 

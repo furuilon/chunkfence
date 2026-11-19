@@ -620,7 +620,10 @@ def run_suite(repeats: int = 3) -> dict[str, object]:
         "zarr_threading_max_workers": ZARR_THREADING_MAX_WORKERS,
         "scenario_timeout_seconds": SCENARIO_TIMEOUT_SECONDS,
         "repeats_per_scenario": repeats,
-        "storage_scope": "temporary local directories; deleted after each scenario run",
+        "storage_scope": (
+            "temporary local directories; cleanup is attempted after each scenario; "
+            "files may remain if worker termination cannot be confirmed"
+        ),
         "scenarios": scenarios,
         "exit_code": exit_code,
     }
