@@ -8,5 +8,5 @@ include PROJECT_SPEC.en.md
 include README.en.md
 recursive-include .github/workflows *.yml
 recursive-include .github/scripts *.py
-recursive-include docs *.md
+include docs/REFERENCES.md
 recursive-include tests *.py

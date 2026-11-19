@@ -17,6 +17,30 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist"
+SUBMISSION_TRACKED_FILES = {
+    ".github/scripts/verify_distributions.py",
+    ".github/workflows/tests.yml",
+    "ARCHITECTURE.en.md",
+    "ARCHITECTURE.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "MANIFEST.in",
+    "PROJECT_SPEC.en.md",
+    "PROJECT_SPEC.md",
+    "README.en.md",
+    "README.md",
+    "docs/REFERENCES.md",
+    "pyproject.toml",
+    "src/chunkfence/__init__.py",
+    "src/chunkfence/__main__.py",
+    "src/chunkfence/_worker.py",
+    "src/chunkfence/checks.py",
+    "src/chunkfence/cli.py",
+    "tests/test_checks.py",
+    "tests/test_distribution_guard.py",
+    "tests/test_cli.py",
+}
 SDIST_OMITTED_TRACKED_FILES = {".gitattributes", ".gitignore"}
 SDIST_GENERATED_FILES = {
     "PKG-INFO",
@@ -27,6 +51,13 @@ SDIST_GENERATED_FILES = {
     "src/chunkfence.egg-info/entry_points.txt",
     "src/chunkfence.egg-info/requires.txt",
     "src/chunkfence.egg-info/top_level.txt",
+}
+WHEEL_MODULE_FILES = {
+    "src/chunkfence/__init__.py",
+    "src/chunkfence/__main__.py",
+    "src/chunkfence/_worker.py",
+    "src/chunkfence/checks.py",
+    "src/chunkfence/cli.py",
 }
 FORBIDDEN_PATH_PARTS = {
     ".git",
@@ -57,6 +88,22 @@ def _metadata(raw: bytes):
 def _tracked_files() -> set[str]:
     result = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True, cwd=ROOT)
     return {item.decode("utf-8") for item in result.stdout.split(b"\0") if item}
+
+
+def _check_tracked_file_set(tracked_files: set[str]) -> None:
+    expected = SUBMISSION_TRACKED_FILES | SDIST_OMITTED_TRACKED_FILES
+    if tracked_files != expected:
+        missing = sorted(expected - tracked_files)
+        extra = sorted(tracked_files - expected)
+        raise SystemExit(
+            f"Git tracked file set mismatch; missing={missing}, extra={extra}; "
+            "review the explicit public submission allowlist before packaging"
+        )
+
+
+def _check_unique_archive_paths(paths: list[str], artifact: str) -> None:
+    if len(set(paths)) != len(paths):
+        raise SystemExit(f"{artifact}: duplicate archive member paths are not allowed")
 
 
 def _check_safe_archive_paths(paths: set[str], artifact: str) -> None:
@@ -91,11 +138,12 @@ def _check_wheel(
     wheel: Path,
     expected: dict[str, object],
     license_bytes: bytes,
-    tracked_files: set[str],
 ) -> None:
     with zipfile.ZipFile(wheel) as archive:
         infos = archive.infolist()
-        names = {info.filename for info in infos}
+        member_names = [info.filename for info in infos]
+        _check_unique_archive_paths(member_names, wheel.name)
+        names = set(member_names)
         _check_safe_archive_paths(names, wheel.name)
         if any(stat.S_ISLNK(info.external_attr >> 16) for info in infos):
             raise SystemExit(f"{wheel.name}: symlink entries are not allowed")
@@ -106,13 +154,7 @@ def _check_wheel(
             raise SystemExit(f"{wheel.name}: expected one METADATA and one MIT LICENSE")
 
         dist_info = metadata_paths[0].rsplit("/", 1)[0]
-        module_paths = {
-            path
-            for path in tracked_files
-            if path.startswith("src/chunkfence/") and path.endswith(".py")
-        }
-        if not module_paths:
-            raise SystemExit("repository: no tracked ChunkFence modules were found")
+        module_paths = WHEEL_MODULE_FILES
         expected_names = {path.removeprefix("src/") for path in module_paths}
         expected_names.update(
             {
@@ -147,11 +189,12 @@ def _check_sdist(
     sdist: Path,
     expected: dict[str, object],
     license_bytes: bytes,
-    tracked_files: set[str],
 ) -> None:
     with tarfile.open(sdist, "r:gz") as archive:
         members = archive.getmembers()
-        member_paths = {member.name for member in members}
+        member_names = [member.name for member in members]
+        _check_unique_archive_paths(member_names, sdist.name)
+        member_paths = set(member_names)
         _check_safe_archive_paths(member_paths, sdist.name)
         if any(not (member.isfile() or member.isdir()) for member in members):
             raise SystemExit(f"{sdist.name}: links and special files are not allowed")
@@ -161,7 +204,7 @@ def _check_sdist(
         if top_level not in member_paths:
             raise SystemExit(f"{sdist.name}: expected top-level directory {top_level!r}")
         source_files = {member.name.removeprefix(prefix) for member in members if member.isfile()}
-        expected_files = (tracked_files - SDIST_OMITTED_TRACKED_FILES) | SDIST_GENERATED_FILES
+        expected_files = SUBMISSION_TRACKED_FILES | SDIST_GENERATED_FILES
         if source_files != expected_files:
             missing = sorted(expected_files - source_files)
             extra = sorted(source_files - expected_files)
@@ -176,7 +219,7 @@ def _check_sdist(
         _check_common_metadata(_metadata(package_info.read()), expected, sdist.name)
         if license_file.read() != license_bytes:
             raise SystemExit(f"{sdist.name}: packaged LICENSE differs from repository LICENSE")
-        for path in tracked_files - SDIST_OMITTED_TRACKED_FILES:
+        for path in SUBMISSION_TRACKED_FILES:
             member_file = archive.extractfile(f"{top_level}/{path}")
             if member_file is None or member_file.read() != (ROOT / path).read_bytes():
                 raise SystemExit(f"{sdist.name}: tracked file differs from Git: {path}")
@@ -229,8 +272,9 @@ def main() -> int:
 
     license_bytes = (ROOT / "LICENSE").read_bytes()
     tracked_files = _tracked_files()
-    _check_wheel(wheels[0], expected, license_bytes, tracked_files)
-    _check_sdist(sdists[0], expected, license_bytes, tracked_files)
+    _check_tracked_file_set(tracked_files)
+    _check_wheel(wheels[0], expected, license_bytes)
+    _check_sdist(sdists[0], expected, license_bytes)
     _install_wheel(wheels[0])
 
     installed = importlib.metadata.distribution(str(expected["name"]))
