@@ -4,6 +4,7 @@
 
 - Reject worker JSON objects with duplicate keys so ambiguous fields cannot be accepted as a valid PASS result.
 - Add a regression case for a repeated outcome field that attempts to replace FAIL with PASS.
+- Exercise a real timed-out worker process and test the exact production stdout limit.
 
 ## 0.1.0 — unreleased
 

@@ -234,8 +234,25 @@ class ClassifyErrorTests(unittest.TestCase):
         self.assertLessEqual(len(captured.stdout), 2048)
         self.assertNotEqual(captured.returncode, 0)
 
+    def test_worker_timeout_kills_and_reaps_child_process(self):
+        script = (
+            "import sys, time; "
+            "sys.stdout.buffer.write(b'started\\n'); "
+            "sys.stdout.flush(); time.sleep(5)"
+        )
+        captured = _capture_worker_output(
+            [sys.executable, "-c", script],
+            timeout_seconds=0.2,
+            max_output_bytes=MAX_WORKER_OUTPUT_BYTES,
+        )
+        self.assertTrue(captured.timed_out)
+        self.assertFalse(captured.output_limited)
+        self.assertFalse(captured.output_stream_stalled)
+        self.assertEqual(captured.stdout, b"started\n")
+        self.assertNotEqual(captured.returncode, 0)
+
     def test_worker_stdout_exactly_at_limit_is_retained(self):
-        limit = 1024
+        limit = MAX_WORKER_OUTPUT_BYTES
         script = f"import sys; sys.stdout.buffer.write(b'x' * {limit})"
         captured = _capture_worker_output(
             [sys.executable, "-c", script], timeout_seconds=3, max_output_bytes=limit
