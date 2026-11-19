@@ -134,13 +134,11 @@ def _capture_worker_output(
     )
 
 
-def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """Build a JSON object while rejecting ambiguous repeated keys."""
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON object key: {key}")
-        result[key] = value
+def _decode_unambiguous_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Decode JSON object pairs only when each key appears once."""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON object key")
     return result
 
 
@@ -168,7 +166,7 @@ def _parse_worker_output(
             break
 
         try:
-            item = json.loads(line.decode("utf-8"), object_pairs_hook=_unique_json_object)
+            item = json.loads(line.decode("utf-8"), object_pairs_hook=_decode_unambiguous_object)
         except (UnicodeDecodeError, ValueError, RecursionError):
             protocol_valid = False
             break
