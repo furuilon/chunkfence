@@ -65,7 +65,7 @@ ChunkFence 不会尝试自动修复发现的问题。根据具体场景检查依
 
 ## 最新本地验证
 
-2026-11-20 在 Windows、CPython 3.12.13、NumPy 2.5.5、Dask 2026.8.0、Xarray 2026.9.0 和 Zarr 3.4.2 上，25/25 个 unittest 通过；Ruff 0.15.10 lint/格式、`compileall`、离线 wheel/sdist 构建、分发清单校验、安装后的 wheel 测试和 `uv pip check` 通过。一次默认三次的安装后 CLI 运行中，三个风险场景各 3/3 为 `FAIL`，Dask 对齐控制 3/3 精确匹配；命令返回 `1`，符合已观察到的风险结果。该报告是单台 Windows 环境的一次快照，依赖版本和调度会影响结果。GitHub Actions 已配置但尚无托管运行结果。受限沙箱可能阻止 Python asyncio 所需的本机 socketpair，因此需在允许本机进程通信的环境中运行。你可以按上面的命令在自己的环境复核。
+2026-11-20 在 Windows、CPython 3.12.13、NumPy 2.5.5、Dask 2026.8.0、Xarray 2026.9.0 和 Zarr 3.4.2 上，25/25 个 unittest 通过；Ruff 0.17.5 lint/格式、`compileall`、离线 wheel/sdist 构建、分发清单校验、安装后的 wheel 测试和 `uv pip check` 通过。一次默认三次的安装后 CLI 运行中，三个风险场景各 3/3 为 `FAIL`，Dask 对齐控制 3/3 精确匹配；命令返回 `1`，符合已观察到的风险结果。该报告是单台 Windows 环境的一次快照，依赖版本和调度会影响结果。GitHub Actions 已配置但尚无托管运行结果。受限沙箱可能阻止 Python asyncio 所需的本机 socketpair，因此需在允许本机进程通信的环境中运行。你可以按上面的命令在自己的环境复核。
 
 ## 首版场景
 
