@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0 — unreleased
+
+- Initial local smoke-check scope for Xarray and Dask writes to temporary Zarr stores.
+- Add repeated synthetic known-answer checks and a Dask aligned control.
+- Report installed package versions and machine-readable results.
+- Require exact shape, dtype, and value matches; fail closed when any write raises an exception instead of treating error text as proof of a safe refusal.
+- Omit raw exception text from reports to avoid exposing local temporary paths.
+- Run each scenario in a bounded child process and fail closed on timeout.
+- Bound Dask and Zarr worker concurrency and include those settings in results.

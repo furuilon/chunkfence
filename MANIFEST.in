@@ -1,0 +1,11 @@
+include CHANGELOG.md
+include CONTRIBUTING.md
+include LICENSE
+include ARCHITECTURE.md
+include ARCHITECTURE.en.md
+include PROJECT_SPEC.md
+include PROJECT_SPEC.en.md
+include README.en.md
+recursive-include .github/workflows *.yml
+recursive-include docs *.md
+recursive-include tests *.py

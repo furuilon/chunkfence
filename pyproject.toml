@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chunkfence"
+version = "0.1.0"
+description = "Local known-answer smoke checks for selected Dask, Xarray, and Zarr write paths"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["zarr", "xarray", "dask", "data-integrity", "smoke-test"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.optional-dependencies]
+check = [
+  "numpy>=2.0",
+  "dask[array]>=2026.8.0",
+  "xarray>=2026.9.0",
+  "zarr>=3.4.2",
+]
+dev = [
+  "build>=1.2.2",
+  "ruff>=0.14.0",
+]
+
+[project.scripts]
+chunkfence = "chunkfence.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
