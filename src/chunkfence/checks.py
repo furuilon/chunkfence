@@ -14,7 +14,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from . import __version__
 
@@ -142,6 +142,11 @@ def _decode_unambiguous_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_json_constant(value: str) -> NoReturn:
+    """Reject Python's non-standard NaN and Infinity JSON extensions."""
+    raise ValueError(f"non-standard JSON constant: {value}")
+
+
 def _parse_worker_output(
     output: bytes,
     scenario: str,
@@ -166,7 +171,11 @@ def _parse_worker_output(
             break
 
         try:
-            item = json.loads(line.decode("utf-8"), object_pairs_hook=_decode_unambiguous_object)
+            item = json.loads(
+                line.decode("utf-8"),
+                object_pairs_hook=_decode_unambiguous_object,
+                parse_constant=_reject_json_constant,
+            )
         except (UnicodeDecodeError, ValueError, RecursionError):
             protocol_valid = False
             break

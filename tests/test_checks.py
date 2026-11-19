@@ -194,6 +194,18 @@ class ClassifyErrorTests(unittest.TestCase):
             "duplicate JSON key": valid.replace(
                 '"outcome":"PASS"', '"outcome":"FAIL","outcome":"PASS"', 1
             ),
+            "nested duplicate JSON key": valid.replace(
+                '"array":{"shape":[1],"dtype":"float32"}',
+                '"array":{"shape":[1],"shape":[2],"dtype":"float32"}',
+                1,
+            ),
+            "NaN JSON constant": valid.replace('"mismatch_count":0', '"mismatch_count":NaN'),
+            "positive infinity JSON constant": valid.replace(
+                '"mismatch_count":0', '"mismatch_count":Infinity'
+            ),
+            "negative infinity JSON constant": valid.replace(
+                '"mismatch_count":0', '"mismatch_count":-Infinity'
+            ),
             "wrong index": _pass_frame(name, 2),
         }
 
