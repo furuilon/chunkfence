@@ -1,18 +1,43 @@
 import json
-import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from chunkfence.checks import (
+    MAX_WORKER_OUTPUT_BYTES,
     SCENARIO_TIMEOUT_SECONDS,
     SCENARIOS,
+    _capture_worker_output,
     _classify_error,
     _compare_arrays,
+    _parse_worker_output,
     _run_scenario,
+    _WorkerCapture,
     run_suite,
 )
+
+
+def _pass_frame(name: str, index: int) -> str:
+    return (
+        json.dumps(
+            {
+                "id": name,
+                "index": index,
+                "run": {
+                    "outcome": "PASS",
+                    "detail": "shape, dtype, and values equal the known answer",
+                    "shape_matches": True,
+                    "dtype_matches": True,
+                    "mismatch_count": 0,
+                    "array": {"shape": [1], "dtype": "float32"},
+                },
+            },
+            separators=(",", ":"),
+        )
+        + "\n"
+    )
 
 
 class ClassifyErrorTests(unittest.TestCase):
@@ -123,48 +148,34 @@ class ClassifyErrorTests(unittest.TestCase):
             self.assertNotEqual(first, _snapshot(root))
 
     def test_scenario_timeout_fails_closed_and_is_bounded(self):
-        partial = (
-            b'{"id":"xarray-rectilinear-append","index":1,'
-            b'"run":{"outcome":"PASS","detail":"matched"}}\n'
+        name = "xarray-rectilinear-append"
+        partial = _pass_frame(name, 1).encode("utf-8")
+        captured = _WorkerCapture(
+            partial,
+            -9,
+            timed_out=True,
         )
-        timeout = subprocess.TimeoutExpired(
-            ["python", "-m", "chunkfence._worker"],
-            SCENARIO_TIMEOUT_SECONDS,
-            output=partial,
-        )
-        captured: dict[str, Path] = {}
 
-        def expire(command, **kwargs):
-            captured["root"] = Path(command[-1])
-            raise timeout
-
-        with patch("chunkfence.checks.subprocess.run", side_effect=expire) as run_mock:
-            result = _run_scenario("xarray-rectilinear-append", repeats=2)
+        with patch("chunkfence.checks._capture_worker_output", return_value=captured) as run_mock:
+            result = _run_scenario(name, repeats=2)
 
         self.assertEqual(result["status"], "FAIL")
         self.assertEqual(len(result["runs"]), 2)
         self.assertEqual(result["runs"][0]["outcome"], "PASS")
         self.assertEqual(result["runs"][1]["error_type"], "TimeoutExpired")
         self.assertIn("not verified", result["runs"][1]["detail"])
-        self.assertEqual(run_mock.call_args.kwargs["timeout"], SCENARIO_TIMEOUT_SECONDS)
-        self.assertNotIn("shell", run_mock.call_args.kwargs)
-        self.assertFalse(captured["root"].exists())
+        self.assertEqual(run_mock.call_args.kwargs["timeout_seconds"], SCENARIO_TIMEOUT_SECONDS)
+        self.assertEqual(run_mock.call_args.kwargs["max_output_bytes"], MAX_WORKER_OUTPUT_BYTES)
+        worker_root = Path(run_mock.call_args.args[0][-1])
+        self.assertFalse(worker_root.exists())
 
     def test_nonzero_worker_exit_cannot_pass_after_reporting_success(self):
         name = "dask-aligned-control"
-        stdout = "\n".join(
-            json.dumps(
-                {"id": name, "index": index, "run": {"outcome": "PASS", "detail": "matched"}}
-            )
-            for index in (1, 2)
+        captured = _WorkerCapture(
+            (_pass_frame(name, 1) + _pass_frame(name, 2)).encode("utf-8"),
+            7,
         )
-        completed = subprocess.CompletedProcess(
-            args=["python", "-m", "chunkfence._worker"],
-            returncode=7,
-            stdout=stdout,
-            stderr="",
-        )
-        with patch("chunkfence.checks.subprocess.run", return_value=completed):
+        with patch("chunkfence.checks._capture_worker_output", return_value=captured):
             result = _run_scenario(name, repeats=2)
 
         self.assertEqual(result["status"], "FAIL")
@@ -172,6 +183,91 @@ class ClassifyErrorTests(unittest.TestCase):
         self.assertEqual(result["runs"][0]["outcome"], "PASS")
         self.assertEqual(result["runs"][1]["outcome"], "FAIL")
         self.assertEqual(result["runs"][1]["error_type"], "WorkerExitError")
+
+    def test_extra_or_malformed_worker_frames_cannot_pass(self):
+        name = "dask-aligned-control"
+        valid = _pass_frame(name, 1)
+        cases = {
+            "trailing text": valid + "unexpected output\n",
+            "empty line": valid + "\n",
+            "duplicate frame": valid + valid,
+            "wrong index": _pass_frame(name, 2),
+        }
+
+        for label, output in cases.items():
+            with self.subTest(label=label):
+                captured = _WorkerCapture(output.encode("utf-8"), 0)
+                with patch("chunkfence.checks._capture_worker_output", return_value=captured):
+                    result = _run_scenario(name, repeats=1)
+                self.assertEqual(result["status"], "FAIL")
+                self.assertEqual(result["runs"][-1]["outcome"], "FAIL")
+                self.assertEqual(result["runs"][-1]["error_type"], "WorkerProtocolError")
+
+    def test_output_limit_forces_failure_and_cleans_temporary_root(self):
+        name = "dask-aligned-control"
+        captured = _WorkerCapture(
+            (_pass_frame(name, 1) + _pass_frame(name, 2)).encode("utf-8"),
+            -9,
+            output_limited=True,
+        )
+        with patch("chunkfence.checks._capture_worker_output", return_value=captured) as run_mock:
+            result = _run_scenario(name, repeats=2)
+
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(result["worker_output_limited"])
+        self.assertEqual(result["output_limit_bytes"], MAX_WORKER_OUTPUT_BYTES)
+        self.assertEqual([run["outcome"] for run in result["runs"]], ["FAIL", "FAIL"])
+        self.assertEqual(result["runs"][0]["error_type"], "WorkerOutputLimitError")
+        worker_root = Path(run_mock.call_args.args[0][-1])
+        self.assertFalse(worker_root.exists())
+
+    def test_worker_output_is_capped_and_overflow_terminates_process(self):
+        script = "import sys\nwhile True:\n sys.stdout.write('x' * 8192)\n sys.stdout.flush()"
+        captured = _capture_worker_output(
+            [sys.executable, "-c", script], timeout_seconds=3, max_output_bytes=2048
+        )
+        self.assertTrue(captured.output_limited)
+        self.assertFalse(captured.timed_out)
+        self.assertLessEqual(len(captured.stdout), 2048)
+        self.assertNotEqual(captured.returncode, 0)
+
+    def test_worker_stdout_exactly_at_limit_is_retained(self):
+        limit = 1024
+        script = f"import sys; sys.stdout.buffer.write(b'x' * {limit})"
+        captured = _capture_worker_output(
+            [sys.executable, "-c", script], timeout_seconds=3, max_output_bytes=limit
+        )
+        self.assertFalse(captured.output_limited)
+        self.assertEqual(captured.stdout, b"x" * limit)
+        self.assertEqual(captured.returncode, 0)
+
+    def test_worker_stderr_is_discarded_instead_of_buffered(self):
+        script = (
+            "import sys; sys.stderr.buffer.write(b'x' * 1000000); "
+            "sys.stderr.flush(); sys.stdout.buffer.write(b'ok\\n')"
+        )
+        captured = _capture_worker_output(
+            [sys.executable, "-c", script], timeout_seconds=3, max_output_bytes=16
+        )
+        self.assertFalse(captured.output_limited)
+        self.assertEqual(captured.stdout, b"ok\n")
+        self.assertEqual(captured.returncode, 0)
+
+    def test_worker_parser_requires_exact_ordered_frames(self):
+        name = "dask-aligned-control"
+        valid = (_pass_frame(name, 1) + _pass_frame(name, 2)).encode("utf-8")
+        runs, is_valid = _parse_worker_output(valid, name, repeats=2)
+        self.assertTrue(is_valid)
+        self.assertEqual(len(runs), 2)
+        runs, is_valid = _parse_worker_output(valid + b"junk\n", name, repeats=2)
+        self.assertFalse(is_valid)
+        self.assertEqual(len(runs), 2)
+        runs, is_valid = _parse_worker_output(valid[:-1] + b"\xff\n", name, repeats=2)
+        self.assertFalse(is_valid)
+        self.assertLess(len(runs), 2)
+        runs, is_valid = _parse_worker_output(valid[:-1], name, repeats=2)
+        self.assertFalse(is_valid)
+        self.assertLess(len(runs), 2)
 
 
 class SuiteIntegrationTests(unittest.TestCase):

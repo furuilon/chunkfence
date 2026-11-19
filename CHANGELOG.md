@@ -8,5 +8,7 @@
 - Require exact shape, dtype, and value matches; fail closed when any write raises an exception instead of treating error text as proof of a safe refusal.
 - Omit raw exception text from reports to avoid exposing local temporary paths.
 - Run each scenario in a bounded child process and fail closed on timeout.
+- Retain no more than 64 KiB of worker stdout, discard stderr, and terminate a worker that exceeds its output limit.
+- Validate the complete ordered JSON-lines protocol; reject malformed, incomplete, duplicate, out-of-order, and extra result frames.
 - Bound Dask and Zarr worker concurrency and include those settings in results.
 - Fail the scenario if its worker exits nonzero, even after reporting passing repetitions.

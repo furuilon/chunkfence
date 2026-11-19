@@ -10,6 +10,9 @@ import platform
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +26,8 @@ SCENARIOS = (
 )
 REPEAT_LIMITS = (1, 10)
 SCENARIO_TIMEOUT_SECONDS = 15
+MAX_WORKER_OUTPUT_BYTES = 64 * 1024
+_WORKER_READ_CHUNK_BYTES = 8 * 1024
 DASK_WORKERS = 2
 ZARR_ASYNC_CONCURRENCY = 2
 ZARR_THREADING_MAX_WORKERS = 2
@@ -31,6 +36,172 @@ _DISTRIBUTIONS = ("numpy", "dask", "xarray", "zarr")
 
 class MissingDependencyError(RuntimeError):
     """Raised when an optional array-stack dependency is unavailable."""
+
+
+@dataclass(frozen=True)
+class _WorkerCapture:
+    stdout: bytes
+    returncode: int
+    timed_out: bool = False
+    output_limited: bool = False
+    output_stream_stalled: bool = False
+
+
+def _capture_worker_output(
+    command: list[str],
+    *,
+    timeout_seconds: float = SCENARIO_TIMEOUT_SECONDS,
+    max_output_bytes: int = MAX_WORKER_OUTPUT_BYTES,
+) -> _WorkerCapture:
+    """Run a worker while bounding retained stdout and discarding unused stderr."""
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        bufsize=0,
+    )
+    if process.stdout is None:
+        raise OSError("worker stdout pipe could not be opened")
+
+    captured = bytearray()
+    capture_lock = threading.Lock()
+    output_exceeded = threading.Event()
+    stdout_pipe = process.stdout
+
+    def drain_stdout() -> None:
+        try:
+            while chunk := stdout_pipe.read(_WORKER_READ_CHUNK_BYTES):
+                with capture_lock:
+                    remaining = max_output_bytes - len(captured)
+                    if len(chunk) > remaining:
+                        output_exceeded.set()
+                    if remaining > 0:
+                        captured.extend(chunk[:remaining])
+        except OSError:
+            # The parent may close the pipe after terminating an over-limit worker.
+            pass
+        finally:
+            stdout_pipe.close()
+
+    reader = threading.Thread(target=drain_stdout, name="chunkfence-worker-stdout", daemon=True)
+    reader.start()
+    deadline = time.monotonic() + timeout_seconds
+    timed_out = False
+    output_limited = False
+    output_stream_stalled = False
+
+    while process.poll() is None:
+        if output_exceeded.is_set():
+            output_limited = True
+            try:
+                process.kill()
+            except OSError:
+                pass
+            break
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            try:
+                process.kill()
+            except OSError:
+                pass
+            break
+
+        try:
+            process.wait(timeout=min(0.05, remaining))
+        except subprocess.TimeoutExpired:
+            continue
+
+    returncode = process.wait()
+    reader.join(timeout=1)
+    if reader.is_alive():
+        output_stream_stalled = True
+        try:
+            process.kill()
+        except OSError:
+            pass
+
+    with capture_lock:
+        stdout = bytes(captured)
+    output_limited = output_limited or output_exceeded.is_set()
+    return _WorkerCapture(
+        stdout,
+        returncode,
+        timed_out=timed_out,
+        output_limited=output_limited,
+        output_stream_stalled=output_stream_stalled,
+    )
+
+
+def _parse_worker_output(
+    output: bytes,
+    scenario: str,
+    repeats: int,
+) -> tuple[list[dict[str, object]], bool]:
+    """Parse only complete, ordered worker frames; reject every extra or malformed line."""
+    runs: list[dict[str, object]] = []
+    protocol_valid = output.endswith(b"\n")
+
+    try:
+        lines = output.splitlines(keepends=True)
+    except (AttributeError, TypeError):
+        return runs, False
+
+    for index, raw_line in enumerate(lines):
+        if not raw_line.endswith(b"\n"):
+            protocol_valid = False
+            break
+        line = raw_line[:-2] if raw_line.endswith(b"\r\n") else raw_line[:-1]
+        if index >= repeats or not line:
+            protocol_valid = False
+            break
+
+        try:
+            item = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            protocol_valid = False
+            break
+
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"id", "index", "run"}
+            or item.get("id") != scenario
+            or type(item.get("index")) is not int
+            or item.get("index") != index + 1
+        ):
+            protocol_valid = False
+            break
+
+        run = item.get("run")
+        if (
+            not isinstance(run, dict)
+            or not isinstance(run.get("outcome"), str)
+            or run.get("outcome") not in {"PASS", "FAIL"}
+            or not isinstance(run.get("detail"), str)
+        ):
+            protocol_valid = False
+            break
+
+        if run["outcome"] == "PASS":
+            array = run.get("array")
+            if (
+                run.get("shape_matches") is not True
+                or run.get("dtype_matches") is not True
+                or type(run.get("mismatch_count")) is not int
+                or run.get("mismatch_count") != 0
+                or not isinstance(array, dict)
+                or not isinstance(array.get("shape"), list)
+                or not isinstance(array.get("dtype"), str)
+            ):
+                protocol_valid = False
+                break
+
+        runs.append(run)
+
+    if len(runs) != repeats or len(lines) != repeats:
+        protocol_valid = False
+    return runs, protocol_valid
 
 
 def _load_stack() -> dict[str, Any]:
@@ -226,26 +397,6 @@ def _run_once(name: str, stack: dict[str, Any], root: Path) -> dict[str, object]
 def _run_scenario(name: str, repeats: int) -> dict[str, object]:
     """Run one scenario in a killable child process with parent-owned temp storage."""
 
-    def parse_completed_runs(output: str | bytes | None) -> list[dict[str, object]]:
-        if output is None:
-            return []
-        text = output.decode("utf-8", errors="replace") if isinstance(output, bytes) else output
-        runs: list[dict[str, object]] = []
-        for line in text.splitlines():
-            try:
-                item = json.loads(line)
-                run = item["run"]
-                if (
-                    item.get("id") != name
-                    or item.get("index") != len(runs) + 1
-                    or run.get("outcome") not in {"PASS", "FAIL"}
-                ):
-                    break
-            except (json.JSONDecodeError, AttributeError, KeyError, TypeError):
-                break
-            runs.append(run)
-        return runs
-
     def fill_missing_runs(
         runs: list[dict[str, object]], *, detail: str, error_type: str
     ) -> list[dict[str, object]]:
@@ -264,27 +415,11 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
             directory,
         ]
         try:
-            completed = subprocess.run(
+            captured = _capture_worker_output(
                 command,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=SCENARIO_TIMEOUT_SECONDS,
+                timeout_seconds=SCENARIO_TIMEOUT_SECONDS,
+                max_output_bytes=MAX_WORKER_OUTPUT_BYTES,
             )
-        except subprocess.TimeoutExpired as exc:
-            runs = parse_completed_runs(exc.stdout)
-            runs = fill_missing_runs(
-                runs,
-                detail="the write outcome was not verified before the worker time limit",
-                error_type="TimeoutExpired",
-            )
-            return {
-                "id": name,
-                "status": "FAIL",
-                "worker_timed_out": True,
-                "timeout_seconds": SCENARIO_TIMEOUT_SECONDS,
-                "runs": runs,
-            }
         except OSError as exc:
             return {
                 "id": name,
@@ -299,8 +434,49 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
                 ],
             }
 
-    runs = parse_completed_runs(completed.stdout)
-    worker_exit_code = completed.returncode
+        if captured.output_limited:
+            runs = fill_missing_runs(
+                [],
+                detail="scenario worker exceeded the output limit",
+                error_type="WorkerOutputLimitError",
+            )
+            return {
+                "id": name,
+                "status": "FAIL",
+                "worker_output_limited": True,
+                "output_limit_bytes": MAX_WORKER_OUTPUT_BYTES,
+                "runs": runs,
+            }
+
+        if captured.output_stream_stalled:
+            runs = fill_missing_runs(
+                [],
+                detail="scenario worker did not close its output stream",
+                error_type="WorkerProtocolError",
+            )
+            return {
+                "id": name,
+                "status": "FAIL",
+                "worker_output_stream_stalled": True,
+                "runs": runs,
+            }
+
+        runs, protocol_valid = _parse_worker_output(captured.stdout, name, repeats)
+        if captured.timed_out:
+            runs = fill_missing_runs(
+                runs,
+                detail="the write outcome was not verified before the worker time limit",
+                error_type="TimeoutExpired",
+            )
+            return {
+                "id": name,
+                "status": "FAIL",
+                "worker_timed_out": True,
+                "timeout_seconds": SCENARIO_TIMEOUT_SECONDS,
+                "runs": runs,
+            }
+
+    worker_exit_code = captured.returncode
     if worker_exit_code != 0:
         runs = fill_missing_runs(
             runs,
@@ -314,18 +490,28 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
                 "detail": "scenario worker exited with a nonzero status",
                 "error_type": "WorkerExitError",
             }
-    else:
+    elif not protocol_valid:
         runs = fill_missing_runs(
             runs,
-            detail="scenario worker returned an invalid or incomplete result",
+            detail="scenario worker returned an invalid, incomplete, or extra result frame",
             error_type="WorkerProtocolError",
         )
+        if len(runs) == repeats and all(run["outcome"] == "PASS" for run in runs):
+            runs[-1] = {
+                **runs[-1],
+                "outcome": "FAIL",
+                "detail": "scenario worker returned an invalid or extra result frame",
+                "error_type": "WorkerProtocolError",
+            }
 
     return {
         "id": name,
         "worker_exit_code": worker_exit_code,
         "status": "PASS"
-        if len(runs) == repeats and all(run["outcome"] == "PASS" for run in runs)
+        if protocol_valid
+        and worker_exit_code == 0
+        and len(runs) == repeats
+        and all(run["outcome"] == "PASS" for run in runs)
         else "FAIL",
         "runs": runs,
     }
