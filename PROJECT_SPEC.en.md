@@ -21,7 +21,7 @@ Risk scenarios repeat to increase the chance of detecting concurrent-write failu
 
 - Each run uses fixed-size in-memory arrays and a new system temporary directory.
 - Each temporary store is deleted when its scenario finishes.
-- Each scenario and its repetitions run in a separate child process with a 15-second limit. On timeout, the parent terminates the child, cleans the temporary root, and reports the scenario as `FAIL`.
+- Each scenario and its repetitions run in a separate child process with a 15-second worker execution limit. On timeout or output overflow, the parent makes at most two termination attempts, each with a wait of up to 0.5 seconds, and waits up to one second for stdout to drain. If it still cannot confirm that the worker stopped, it reports `FAIL` and warns that temporary cleanup may be incomplete; the temporary root is cleaned after a confirmed exit or termination.
 - Worker stdout is a strict JSON-lines protocol capped at 64 KiB per scenario; stderr is discarded. Duplicate object keys at any depth and non-standard `NaN`/`Infinity` constants are rejected. A passing frame must have the exact schema and match its scenario's expected Zarr format, array shape, and dtype. Missing, malformed, duplicate, out-of-order, extra, or semantically inconsistent records and output-limit violations are reported as `FAIL`.
 - Dask uses two `threads` workers. Zarr async concurrency and its internal thread pool are each limited to two, and are recorded in the JSON environment summary.
 - The command accepts no user-data path and does not scan the current repository.

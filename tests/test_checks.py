@@ -1,4 +1,6 @@
+import io
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -285,6 +287,55 @@ class ClassifyErrorTests(unittest.TestCase):
         self.assertFalse(captured.output_stream_stalled)
         self.assertEqual(captured.stdout, b"started\n")
         self.assertNotEqual(captured.returncode, 0)
+
+    def test_worker_termination_stays_bounded_when_kill_fails(self):
+        class UnkillableProcess:
+            def __init__(self):
+                self.stdout = io.BytesIO()
+                self.kill_calls = 0
+                self.wait_timeouts = []
+
+            def poll(self):
+                return None
+
+            def kill(self):
+                self.kill_calls += 1
+                raise OSError("simulated operating-system refusal")
+
+            def wait(self, timeout=None):
+                if timeout is None:
+                    raise AssertionError("worker wait must always have a timeout")
+                self.wait_timeouts.append(timeout)
+                raise subprocess.TimeoutExpired("worker", timeout)
+
+        process = UnkillableProcess()
+        with patch("chunkfence.checks.subprocess.Popen", return_value=process):
+            captured = _capture_worker_output([sys.executable, "worker"], timeout_seconds=0)
+
+        self.assertTrue(captured.timed_out)
+        self.assertTrue(captured.termination_failed)
+        self.assertIsNone(captured.returncode)
+        self.assertEqual(process.kill_calls, 2)
+        self.assertEqual(len(process.wait_timeouts), 2)
+        self.assertTrue(all(timeout == 0.5 for timeout in process.wait_timeouts))
+
+    def test_unconfirmed_worker_termination_is_reported_as_failure(self):
+        captured = _WorkerCapture(
+            stdout=b"",
+            returncode=None,
+            timed_out=True,
+            termination_failed=True,
+        )
+        with patch("chunkfence.checks._capture_worker_output", return_value=captured):
+            result = _run_scenario("dask-aligned-control", repeats=2)
+
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(result["worker_termination_failed"])
+        self.assertTrue(result["temporary_cleanup_may_be_incomplete"])
+        self.assertEqual(
+            [run["error_type"] for run in result["runs"]],
+            ["WorkerTerminationError", "WorkerTerminationError"],
+        )
 
     def test_worker_stdout_exactly_at_limit_is_retained(self):
         limit = MAX_WORKER_OUTPUT_BYTES

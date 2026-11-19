@@ -10,6 +10,7 @@
 - Cover duplicate keys inside nested JSON objects as well as the outer result object.
 - Reject malformed pass metadata and unexpected protocol fields.
 - Exercise a real timed-out worker process and test the exact production stdout limit.
+- Keep timeout termination bounded if the operating system rejects worker termination, and report when temporary cleanup cannot be confirmed.
 
 ## 0.1.0 — unreleased
 

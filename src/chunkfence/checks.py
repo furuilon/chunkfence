@@ -28,6 +28,8 @@ REPEAT_LIMITS = (1, 10)
 SCENARIO_TIMEOUT_SECONDS = 15
 MAX_WORKER_OUTPUT_BYTES = 64 * 1024
 _WORKER_READ_CHUNK_BYTES = 8 * 1024
+_WORKER_TERMINATION_GRACE_SECONDS = 0.5
+_WORKER_KILL_ATTEMPTS = 2
 DASK_WORKERS = 2
 ZARR_ASYNC_CONCURRENCY = 2
 ZARR_THREADING_MAX_WORKERS = 2
@@ -63,10 +65,27 @@ class MissingDependencyError(RuntimeError):
 @dataclass(frozen=True)
 class _WorkerCapture:
     stdout: bytes
-    returncode: int
+    returncode: int | None
     timed_out: bool = False
     output_limited: bool = False
     output_stream_stalled: bool = False
+    termination_failed: bool = False
+
+
+def _terminate_worker(process: subprocess.Popen[bytes]) -> tuple[int | None, bool]:
+    """Bound worker termination even if the operating system rejects kill()."""
+    for _ in range(_WORKER_KILL_ATTEMPTS):
+        try:
+            process.kill()
+        except OSError:
+            pass
+        try:
+            return process.wait(timeout=_WORKER_TERMINATION_GRACE_SECONDS), False
+        except subprocess.TimeoutExpired:
+            continue
+        except OSError:
+            return process.poll(), True
+    return process.poll(), True
 
 
 def _capture_worker_output(
@@ -111,23 +130,16 @@ def _capture_worker_output(
     timed_out = False
     output_limited = False
     output_stream_stalled = False
+    termination_failed = False
 
     while process.poll() is None:
         if output_exceeded.is_set():
             output_limited = True
-            try:
-                process.kill()
-            except OSError:
-                pass
             break
 
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             timed_out = True
-            try:
-                process.kill()
-            except OSError:
-                pass
             break
 
         try:
@@ -135,14 +147,18 @@ def _capture_worker_output(
         except subprocess.TimeoutExpired:
             continue
 
-    returncode = process.wait()
+    if timed_out or output_exceeded.is_set():
+        returncode, termination_failed = _terminate_worker(process)
+    else:
+        # The polling loop ended naturally, so the child has already exited.
+        returncode = process.wait()
     reader.join(timeout=1)
     if reader.is_alive():
         output_stream_stalled = True
-        try:
-            process.kill()
-        except OSError:
-            pass
+        if process.poll() is None and not termination_failed:
+            returncode, termination_failed = _terminate_worker(process)
+        elif process.poll() is not None:
+            returncode = process.wait()
 
     with capture_lock:
         stdout = bytes(captured)
@@ -153,6 +169,7 @@ def _capture_worker_output(
         timed_out=timed_out,
         output_limited=output_limited,
         output_stream_stalled=output_stream_stalled,
+        termination_failed=termination_failed,
     )
 
 
@@ -454,7 +471,7 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
             for _ in range(repeats - len(runs))
         ]
 
-    with tempfile.TemporaryDirectory(prefix="chunkfence-") as directory:
+    with tempfile.TemporaryDirectory(prefix="chunkfence-", ignore_cleanup_errors=True) as directory:
         command = [
             sys.executable,
             "-m",
@@ -481,6 +498,22 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
                     }
                     for _ in range(repeats)
                 ],
+            }
+
+        if captured.termination_failed:
+            runs = fill_missing_runs(
+                [],
+                detail=(
+                    "scenario worker could not be confirmed stopped within the termination limit"
+                ),
+                error_type="WorkerTerminationError",
+            )
+            return {
+                "id": name,
+                "status": "FAIL",
+                "worker_termination_failed": True,
+                "temporary_cleanup_may_be_incomplete": True,
+                "runs": runs,
             }
 
         if captured.output_limited:
