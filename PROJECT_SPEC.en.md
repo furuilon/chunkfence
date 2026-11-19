@@ -6,7 +6,7 @@ ChunkFence is a local command-line smoke check. It uses small deterministic synt
 
 ## User workflow
 
-Install the project in the target Python environment and run `chunkfence run`. The command reports runtime and package versions, each scenario's outcome, a readback difference or exception type, and an optional JSON result. Its exit status can be used in CI: `0` means every scenario passed, `1` means at least one scenario failed or could not be verified, and `2` means a command-line, dependency, or runtime error.
+Install the project in the target Python environment and run `chunkfence run`. The command reports runtime and package versions, each scenario's outcome, a readback difference or exception type, and an optional JSON result. Its exit status can be used in CI: `0` means every scenario passed; `1` means at least one scenario failed or could not be verified, including a scenario exception, timeout, or worker failure; `2` means argument parsing, dependency loading, or a top-level error before scenario execution.
 
 ## Checks in the first version
 
