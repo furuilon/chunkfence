@@ -1,4 +1,4 @@
-"""Verify built ChunkFence archives and smoke-test an installed wheel."""
+"""Check exact package contents, license metadata, and an installed wheel."""
 
 from __future__ import annotations
 
@@ -8,18 +8,66 @@ import importlib.metadata
 import importlib.util
 import json
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist"
+SDIST_OMITTED_TRACKED_FILES = {".gitattributes", ".gitignore"}
+SDIST_GENERATED_FILES = {
+    "PKG-INFO",
+    "setup.cfg",
+    "src/chunkfence.egg-info/PKG-INFO",
+    "src/chunkfence.egg-info/SOURCES.txt",
+    "src/chunkfence.egg-info/dependency_links.txt",
+    "src/chunkfence.egg-info/entry_points.txt",
+    "src/chunkfence.egg-info/requires.txt",
+    "src/chunkfence.egg-info/top_level.txt",
+}
+FORBIDDEN_PATH_PARTS = {
+    ".git",
+    ".local-only",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+    "owner-records",
+    "reviews",
+}
+FORBIDDEN_FILENAMES = {
+    "agents.md",
+    "comprehensive_review_plan.md",
+    "readme_for_owner.md",
+    "self_review.md",
+    "user_acceptance.md",
+    "user_directives_and_work_log.md",
+    "work_manual.md",
+}
 
 
 def _metadata(raw: bytes):
     return email.parser.BytesParser(policy=email.policy.default).parsebytes(raw)
+
+
+def _tracked_files() -> set[str]:
+    result = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True, cwd=ROOT)
+    return {item.decode("utf-8") for item in result.stdout.split(b"\0") if item}
+
+
+def _check_safe_archive_paths(paths: set[str], artifact: str) -> None:
+    for name in paths:
+        path = PurePosixPath(name)
+        if path.is_absolute() or ".." in path.parts or "\\" in name:
+            raise SystemExit(f"{artifact}: unsafe archive path {name!r}")
+        if any(part.casefold() in FORBIDDEN_PATH_PARTS for part in path.parts):
+            raise SystemExit(f"{artifact}: forbidden private/build path {name!r}")
+        if any(part.casefold() in FORBIDDEN_FILENAMES for part in path.parts):
+            raise SystemExit(f"{artifact}: owner-only file in archive {name!r}")
 
 
 def _check_common_metadata(metadata, expected: dict[str, object], artifact: str) -> None:
@@ -39,48 +87,99 @@ def _check_common_metadata(metadata, expected: dict[str, object], artifact: str)
             raise SystemExit(f"{artifact}: expected {key} {wanted!r}, got {actual!r}")
 
 
-def _check_wheel(wheel: Path, expected: dict[str, object], license_bytes: bytes) -> None:
+def _check_wheel(
+    wheel: Path,
+    expected: dict[str, object],
+    license_bytes: bytes,
+    tracked_files: set[str],
+) -> None:
     with zipfile.ZipFile(wheel) as archive:
-        names = archive.namelist()
+        infos = archive.infolist()
+        names = {info.filename for info in infos}
+        _check_safe_archive_paths(names, wheel.name)
+        if any(stat.S_ISLNK(info.external_attr >> 16) for info in infos):
+            raise SystemExit(f"{wheel.name}: symlink entries are not allowed")
+
         metadata_paths = [name for name in names if name.endswith(".dist-info/METADATA")]
         license_paths = [name for name in names if name.endswith(".dist-info/licenses/LICENSE")]
-        if len(metadata_paths) != 1:
-            raise SystemExit(f"{wheel.name}: expected one wheel METADATA file")
-        if len(license_paths) != 1:
-            raise SystemExit(f"{wheel.name}: expected one packaged MIT LICENSE")
+        if len(metadata_paths) != 1 or len(license_paths) != 1:
+            raise SystemExit(f"{wheel.name}: expected one METADATA and one MIT LICENSE")
+
+        dist_info = metadata_paths[0].rsplit("/", 1)[0]
+        module_paths = {
+            path
+            for path in tracked_files
+            if path.startswith("src/chunkfence/") and path.endswith(".py")
+        }
+        if not module_paths:
+            raise SystemExit("repository: no tracked ChunkFence modules were found")
+        expected_names = {path.removeprefix("src/") for path in module_paths}
+        expected_names.update(
+            {
+                metadata_paths[0],
+                license_paths[0],
+                f"{dist_info}/WHEEL",
+                f"{dist_info}/entry_points.txt",
+                f"{dist_info}/top_level.txt",
+                f"{dist_info}/RECORD",
+            }
+        )
+        if names != expected_names:
+            missing = sorted(expected_names - names)
+            extra = sorted(names - expected_names)
+            raise SystemExit(
+                f"{wheel.name}: wheel file set mismatch; missing={missing}, extra={extra}"
+            )
+
         _check_common_metadata(_metadata(archive.read(metadata_paths[0])), expected, wheel.name)
         if archive.read(license_paths[0]) != license_bytes:
             raise SystemExit(f"{wheel.name}: packaged LICENSE differs from repository LICENSE")
-        if not any(name.startswith("chunkfence/") and name.endswith(".py") for name in names):
-            raise SystemExit(f"{wheel.name}: package modules are missing")
+        for path in module_paths:
+            wheel_path = path.removeprefix("src/")
+            if archive.read(wheel_path) != (ROOT / path).read_bytes():
+                raise SystemExit(f"{wheel.name}: module differs from tracked source {path}")
+        entry_point = archive.read(f"{dist_info}/entry_points.txt").decode("utf-8")
+        if entry_point.strip() != "[console_scripts]\nchunkfence = chunkfence.cli:main":
+            raise SystemExit(f"{wheel.name}: unexpected console entry point")
 
 
-def _check_sdist(sdist: Path, expected: dict[str, object], license_bytes: bytes) -> None:
+def _check_sdist(
+    sdist: Path,
+    expected: dict[str, object],
+    license_bytes: bytes,
+    tracked_files: set[str],
+) -> None:
     with tarfile.open(sdist, "r:gz") as archive:
         members = archive.getmembers()
-        package_infos = [
-            member
-            for member in members
-            if member.name.count("/") == 1 and member.name.endswith("/PKG-INFO") and member.isfile()
-        ]
-        license_files = [
-            member for member in members if member.name.endswith("/LICENSE") and member.isfile()
-        ]
-        if len(package_infos) != 1:
-            raise SystemExit(f"{sdist.name}: expected one PKG-INFO file")
-        if len(license_files) != 1:
-            raise SystemExit(f"{sdist.name}: expected one source LICENSE")
-        package_info = archive.extractfile(package_infos[0])
-        license_file = archive.extractfile(license_files[0])
+        member_paths = {member.name for member in members}
+        _check_safe_archive_paths(member_paths, sdist.name)
+        if any(not (member.isfile() or member.isdir()) for member in members):
+            raise SystemExit(f"{sdist.name}: links and special files are not allowed")
+
+        top_level = f"{expected['name']}-{expected['version']}"
+        prefix = f"{top_level}/"
+        if top_level not in member_paths:
+            raise SystemExit(f"{sdist.name}: expected top-level directory {top_level!r}")
+        source_files = {member.name.removeprefix(prefix) for member in members if member.isfile()}
+        expected_files = (tracked_files - SDIST_OMITTED_TRACKED_FILES) | SDIST_GENERATED_FILES
+        if source_files != expected_files:
+            missing = sorted(expected_files - source_files)
+            extra = sorted(source_files - expected_files)
+            raise SystemExit(
+                f"{sdist.name}: source file set mismatch; missing={missing}, extra={extra}"
+            )
+
+        package_info = archive.extractfile(f"{top_level}/PKG-INFO")
+        license_file = archive.extractfile(f"{top_level}/LICENSE")
         if package_info is None or license_file is None:
             raise SystemExit(f"{sdist.name}: could not read metadata or license")
         _check_common_metadata(_metadata(package_info.read()), expected, sdist.name)
         if license_file.read() != license_bytes:
             raise SystemExit(f"{sdist.name}: packaged LICENSE differs from repository LICENSE")
-        if not any(
-            member.name.endswith("/src/chunkfence/cli.py") and member.isfile() for member in members
-        ):
-            raise SystemExit(f"{sdist.name}: CLI source is missing")
+        for path in tracked_files - SDIST_OMITTED_TRACKED_FILES:
+            member_file = archive.extractfile(f"{top_level}/{path}")
+            if member_file is None or member_file.read() != (ROOT / path).read_bytes():
+                raise SystemExit(f"{sdist.name}: tracked file differs from Git: {path}")
 
 
 def _install_wheel(wheel: Path) -> None:
@@ -129,9 +228,9 @@ def main() -> int:
         )
 
     license_bytes = (ROOT / "LICENSE").read_bytes()
-    _check_wheel(wheels[0], expected, license_bytes)
-    _check_sdist(sdists[0], expected, license_bytes)
-
+    tracked_files = _tracked_files()
+    _check_wheel(wheels[0], expected, license_bytes, tracked_files)
+    _check_sdist(sdists[0], expected, license_bytes, tracked_files)
     _install_wheel(wheels[0])
 
     installed = importlib.metadata.distribution(str(expected["name"]))
