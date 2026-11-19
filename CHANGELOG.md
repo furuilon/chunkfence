@@ -9,3 +9,4 @@
 - Omit raw exception text from reports to avoid exposing local temporary paths.
 - Run each scenario in a bounded child process and fail closed on timeout.
 - Bound Dask and Zarr worker concurrency and include those settings in results.
+- Fail the scenario if its worker exits nonzero, even after reporting passing repetitions.

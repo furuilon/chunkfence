@@ -299,21 +299,31 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
                 ],
             }
 
-    if completed.returncode != 0:
+    runs = parse_completed_runs(completed.stdout)
+    worker_exit_code = completed.returncode
+    if worker_exit_code != 0:
         runs = fill_missing_runs(
-            parse_completed_runs(completed.stdout),
+            runs,
             detail="scenario worker exited before returning a verifiable result",
             error_type="WorkerExitError",
         )
+        if runs and runs[-1]["outcome"] == "PASS":
+            runs[-1] = {
+                **runs[-1],
+                "outcome": "FAIL",
+                "detail": "scenario worker exited with a nonzero status",
+                "error_type": "WorkerExitError",
+            }
     else:
         runs = fill_missing_runs(
-            parse_completed_runs(completed.stdout),
+            runs,
             detail="scenario worker returned an invalid or incomplete result",
             error_type="WorkerProtocolError",
         )
 
     return {
         "id": name,
+        "worker_exit_code": worker_exit_code,
         "status": "PASS"
         if len(runs) == repeats and all(run["outcome"] == "PASS" for run in runs)
         else "FAIL",

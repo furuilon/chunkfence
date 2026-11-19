@@ -1,3 +1,4 @@
+import json
 import subprocess
 import unittest
 from pathlib import Path
@@ -148,6 +149,29 @@ class ClassifyErrorTests(unittest.TestCase):
         self.assertEqual(run_mock.call_args.kwargs["timeout"], SCENARIO_TIMEOUT_SECONDS)
         self.assertNotIn("shell", run_mock.call_args.kwargs)
         self.assertFalse(captured["root"].exists())
+
+    def test_nonzero_worker_exit_cannot_pass_after_reporting_success(self):
+        name = "dask-aligned-control"
+        stdout = "\n".join(
+            json.dumps(
+                {"id": name, "index": index, "run": {"outcome": "PASS", "detail": "matched"}}
+            )
+            for index in (1, 2)
+        )
+        completed = subprocess.CompletedProcess(
+            args=["python", "-m", "chunkfence._worker"],
+            returncode=7,
+            stdout=stdout,
+            stderr="",
+        )
+        with patch("chunkfence.checks.subprocess.run", return_value=completed):
+            result = _run_scenario(name, repeats=2)
+
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["worker_exit_code"], 7)
+        self.assertEqual(result["runs"][0]["outcome"], "PASS")
+        self.assertEqual(result["runs"][1]["outcome"], "FAIL")
+        self.assertEqual(result["runs"][1]["error_type"], "WorkerExitError")
 
 
 class SuiteIntegrationTests(unittest.TestCase):

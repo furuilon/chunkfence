@@ -65,7 +65,7 @@ ChunkFence 不会尝试自动修复发现的问题。根据具体场景检查依
 
 ## 最新本地验证
 
-2026-11-19 在 Windows、CPython 3.12.13、NumPy 2.5.5、Dask 2026.8.0、Xarray 2026.9.0 和 Zarr 3.4.2 上，14/14 个 unittest 通过；Ruff lint/格式、`compileall`、wheel/sdist 构建、最终 wheel 安装和 `uv pip check` 通过。最终安装包的默认 CLI 三次重复中，rectilinear append 和 `shards="auto"` 各三次都读回不匹配；Dask 错位写入两次读回不匹配（分别有 32 和 24 个值不同），一次因 `PermissionError` 且 store 已变化而无法验证；对齐控制三次精确匹配。命令返回 `1` 是预期诊断结果。并发结果可能随运行变化；此记录只代表单台 Windows 环境。GitHub Actions 已配置但尚未托管运行。受限沙箱可能禁止 Python asyncio 使用的本机 socketpair；因此需在允许本机进程通信的环境中运行。完整证据保存在主工作区的所有者审查记录。
+2026-11-19 在 Windows、CPython 3.12.13、NumPy 2.5.5、Dask 2026.8.0、Xarray 2026.9.0 和 Zarr 3.4.2 上，15/15 个 unittest 通过；Ruff lint/格式、`compileall`、wheel/sdist 构建、最终 wheel 安装和 `uv pip check` 通过。最终安装包的默认 CLI 三次重复中，rectilinear append 和 `shards="auto"` 各三次都读回不匹配；Dask 错位写入两次读回不匹配（分别有 32 和 24 个值不同），一次因 `PermissionError` 且 store 已变化而无法验证；对齐控制三次精确匹配。命令返回 `1` 是预期诊断结果。并发结果可能随运行变化；此记录只代表单台 Windows 环境。GitHub Actions 已配置但尚未托管运行。受限沙箱可能禁止 Python asyncio 使用的本机 socketpair；因此需在允许本机进程通信的环境中运行。完整证据保存在主工作区的所有者审查记录。
 
 ## 首版场景
 
