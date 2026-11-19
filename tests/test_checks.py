@@ -191,6 +191,9 @@ class ClassifyErrorTests(unittest.TestCase):
             "trailing text": valid + "unexpected output\n",
             "empty line": valid + "\n",
             "duplicate frame": valid + valid,
+            "duplicate JSON key": valid.replace(
+                '"outcome":"PASS"', '"outcome":"FAIL","outcome":"PASS"', 1
+            ),
             "wrong index": _pass_frame(name, 2),
         }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Reject worker JSON objects with duplicate keys so ambiguous fields cannot be accepted as a valid PASS result.
+- Add a regression case for a repeated outcome field that attempts to replace FAIL with PASS.
+
 ## 0.1.0 — unreleased
 
 - Initial local smoke-check scope for Xarray and Dask writes to temporary Zarr stores.
