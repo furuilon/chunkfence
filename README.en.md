@@ -59,7 +59,7 @@ The command creates only small synthetic arrays and temporary Zarr stores. It do
 
 - `PASS` means a write completed and the readback shape, dtype, and every value exactly match the known answer.
 - `FAIL` means readback differs, any exception leaves the write outcome unverified, a scenario times out, a worker exits unexpectedly, or its result cannot be parsed. This version does not treat an apparent upstream refusal as a pass.
-- Exit code `0` means every scenario passed; `1` means a risk or unverifiable scenario was found, including a scenario exception, timeout, or worker failure; `2` means argument parsing, dependency loading, or a top-level error before scenario execution.
+- Exit code `0` means every scenario passed; `1` means a risk or unverifiable scenario was found, including a scenario exception, timeout, or worker failure; `2` means a command-level error, such as invalid arguments, dependency loading failure, or an unhandled error that cannot be attributed to one scenario. Ordinary scenario errors are reported as `FAIL` and return `1`.
 
 ChunkFence does not repair anything it finds. Check the affected package versions and the upstream project's fix status for the specific scenario.
 
