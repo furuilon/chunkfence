@@ -22,7 +22,7 @@ Risk scenarios repeat to increase the chance of detecting concurrent-write failu
 - Each run uses fixed-size in-memory arrays and a new system temporary directory.
 - Each temporary store is deleted when its scenario finishes.
 - Each scenario and its repetitions run in a separate child process with a 15-second limit. On timeout, the parent terminates the child, cleans the temporary root, and reports the scenario as `FAIL`.
-- Worker stdout is a strict JSON-lines protocol capped at 64 KiB per scenario; stderr is discarded. Duplicate object keys at any depth and non-standard `NaN`/`Infinity` constants, as well as missing, malformed, duplicate, out-of-order, or extra records and output-limit violations, are reported as `FAIL`.
+- Worker stdout is a strict JSON-lines protocol capped at 64 KiB per scenario; stderr is discarded. Duplicate object keys at any depth and non-standard `NaN`/`Infinity` constants are rejected. A passing frame must have the exact schema and match its scenario's expected Zarr format, array shape, and dtype. Missing, malformed, duplicate, out-of-order, extra, or semantically inconsistent records and output-limit violations are reported as `FAIL`.
 - Dask uses two `threads` workers. Zarr async concurrency and its internal thread pool are each limited to two, and are recorded in the JSON environment summary.
 - The command accepts no user-data path and does not scan the current repository.
 - It does not access networks, cloud credentials, remote object stores, services, or accounts.
@@ -32,7 +32,7 @@ Risk scenarios repeat to increase the chance of detecting concurrent-write failu
 ## Outcome rules
 
 - **PASS:** The write completes and native Zarr readback matches the independent known-answer array in shape, dtype, and every value.
-- **FAIL:** Any scenario raises an exception, even if the store appears unchanged, because its write outcome was not verified; exceeds 15 seconds; exceeds the output limit; has duplicate JSON object keys, non-standard `NaN`/`Infinity` constants, or missing, malformed, duplicate, out-of-order, or extra worker records; the worker exits early or returns an invalid result; a positive control cannot write and read back exactly; a risk case reads back different values; or the store changes before an exception. This version does not use exception text as proof of a safe refusal.
+- **FAIL:** Any scenario raises an exception, even if the store appears unchanged, because its write outcome was not verified; exceeds 15 seconds; exceeds the output limit; has duplicate JSON object keys, non-standard `NaN`/`Infinity` constants, unknown or missing PASS fields, invalid or unexpected shape/dtype/Zarr metadata, or missing, malformed, duplicate, out-of-order, or extra worker records; the worker exits early or returns an invalid result; a positive control cannot write and read back exactly; a risk case reads back different values; or the store changes before an exception. This version does not use exception text as proof of a safe refusal.
 - Missing dependencies, runtime failures, and uncertain outcomes are not reported as `PASS`.
 - No exception is currently recognized as a safe refusal. A future version may add one only with a documented upstream contract and regression tests showing that unrelated errors cannot pass.
 

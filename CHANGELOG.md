@@ -4,8 +4,10 @@
 
 - Reject worker JSON objects with duplicate keys so ambiguous fields cannot be accepted as a valid PASS result.
 - Reject non-standard `NaN` and `Infinity` constants in worker JSON frames.
+- Require passing worker frames to match the scenario's known shape, dtype and Zarr format.
 - Add a regression case for a repeated outcome field that attempts to replace FAIL with PASS.
 - Cover duplicate keys inside nested JSON objects as well as the outer result object.
+- Reject malformed pass metadata and unexpected protocol fields.
 - Exercise a real timed-out worker process and test the exact production stdout limit.
 
 ## 0.1.0 — unreleased

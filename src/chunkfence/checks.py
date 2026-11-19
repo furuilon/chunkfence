@@ -32,6 +32,28 @@ DASK_WORKERS = 2
 ZARR_ASYNC_CONCURRENCY = 2
 ZARR_THREADING_MAX_WORKERS = 2
 _DISTRIBUTIONS = ("numpy", "dask", "xarray", "zarr")
+_PASS_ARRAY_LAYOUTS = {
+    "xarray-rectilinear-append": ((4,), "float32"),
+    "xarray-shards-auto": ((10,), "float32"),
+    "dask-misaligned-chunks": ((10, 10), "int64"),
+    "dask-aligned-control": ((10, 10), "int64"),
+}
+_PASS_RUN_FIELDS = {
+    "outcome",
+    "detail",
+    "shape_matches",
+    "dtype_matches",
+    "mismatch_count",
+    "array",
+}
+_PASS_ARRAY_FIELDS = {
+    "zarr_format",
+    "shape",
+    "dtype",
+    "chunks",
+    "read_chunk_sizes",
+    "shards",
+}
 
 
 class MissingDependencyError(RuntimeError):
@@ -155,6 +177,8 @@ def _parse_worker_output(
     """Parse only complete, ordered worker frames; reject every extra or malformed line."""
     runs: list[dict[str, object]] = []
     protocol_valid = output.endswith(b"\n")
+    if scenario not in _PASS_ARRAY_LAYOUTS:
+        return runs, False
 
     try:
         lines = output.splitlines(keepends=True)
@@ -202,14 +226,22 @@ def _parse_worker_output(
 
         if run["outcome"] == "PASS":
             array = run.get("array")
+            expected_shape, expected_dtype = _PASS_ARRAY_LAYOUTS[scenario]
+            shape = array.get("shape") if isinstance(array, dict) else None
             if (
-                run.get("shape_matches") is not True
+                set(run) != _PASS_RUN_FIELDS
+                or run.get("shape_matches") is not True
                 or run.get("dtype_matches") is not True
                 or type(run.get("mismatch_count")) is not int
                 or run.get("mismatch_count") != 0
                 or not isinstance(array, dict)
-                or not isinstance(array.get("shape"), list)
-                or not isinstance(array.get("dtype"), str)
+                or set(array) != _PASS_ARRAY_FIELDS
+                or type(array.get("zarr_format")) is not int
+                or array.get("zarr_format") != 3
+                or not isinstance(shape, list)
+                or any(type(dimension) is not int or dimension < 0 for dimension in shape)
+                or tuple(shape) != expected_shape
+                or array.get("dtype") != expected_dtype
             ):
                 protocol_valid = False
                 break

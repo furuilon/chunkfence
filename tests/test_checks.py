@@ -20,6 +20,12 @@ from chunkfence.checks import (
 
 
 def _pass_frame(name: str, index: int) -> str:
+    if name == "xarray-rectilinear-append":
+        shape, dtype = [4], "float32"
+    elif name == "xarray-shards-auto":
+        shape, dtype = [10], "float32"
+    else:
+        shape, dtype = [10, 10], "int64"
     return (
         json.dumps(
             {
@@ -31,7 +37,14 @@ def _pass_frame(name: str, index: int) -> str:
                     "shape_matches": True,
                     "dtype_matches": True,
                     "mismatch_count": 0,
-                    "array": {"shape": [1], "dtype": "float32"},
+                    "array": {
+                        "zarr_format": 3,
+                        "shape": shape,
+                        "dtype": dtype,
+                        "chunks": None,
+                        "read_chunk_sizes": None,
+                        "shards": None,
+                    },
                 },
             },
             separators=(",", ":"),
@@ -194,18 +207,28 @@ class ClassifyErrorTests(unittest.TestCase):
             "duplicate JSON key": valid.replace(
                 '"outcome":"PASS"', '"outcome":"FAIL","outcome":"PASS"', 1
             ),
+            "unexpected PASS field": valid.replace(
+                '"outcome":"PASS"', '"outcome":"PASS","extra":true', 1
+            ),
+            "unexpected PASS array field": valid.replace(
+                '"chunks":null', '"chunks":null,"extra":true', 1
+            ),
             "nested duplicate JSON key": valid.replace(
-                '"array":{"shape":[1],"dtype":"float32"}',
-                '"array":{"shape":[1],"shape":[2],"dtype":"float32"}',
+                '"chunks":null',
+                '"chunks":null,"chunks":null',
                 1,
             ),
-            "NaN JSON constant": valid.replace('"array":{"shape":[1]', '"array":{"shape":[NaN]', 1),
+            "NaN JSON constant": valid.replace('"chunks":null', '"chunks":[NaN]', 1),
             "positive infinity JSON constant": valid.replace(
-                '"array":{"shape":[1]', '"array":{"shape":[Infinity]', 1
+                '"chunks":null', '"chunks":[Infinity]', 1
             ),
             "negative infinity JSON constant": valid.replace(
-                '"array":{"shape":[1]', '"array":{"shape":[-Infinity]', 1
+                '"chunks":null', '"chunks":[-Infinity]', 1
             ),
+            "unexpected PASS shape": valid.replace('"shape":[10,10]', '"shape":[10,9]', 1),
+            "non-integer PASS dimension": valid.replace('"shape":[10,10]', '"shape":["bad",10]', 1),
+            "empty PASS dtype": valid.replace('"dtype":"int64"', '"dtype":""', 1),
+            "wrong PASS Zarr format": valid.replace('"zarr_format":3', '"zarr_format":2', 1),
             "wrong index": _pass_frame(name, 2),
         }
 
