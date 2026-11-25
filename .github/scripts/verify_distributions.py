@@ -29,6 +29,7 @@ SUBMISSION_TRACKED_FILES = {
     "PROJECT_SPEC.en.md",
     "PROJECT_SPEC.md",
     "README.en.md",
+    "README.zh-CN.md",
     "README.md",
     "docs/REFERENCES.md",
     "pyproject.toml",

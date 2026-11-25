@@ -6,6 +6,7 @@ include ARCHITECTURE.en.md
 include PROJECT_SPEC.md
 include PROJECT_SPEC.en.md
 include README.en.md
+include README.zh-CN.md
 recursive-include .github/workflows *.yml
 recursive-include .github/scripts *.py
 include docs/REFERENCES.md

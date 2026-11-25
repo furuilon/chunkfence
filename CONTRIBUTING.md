@@ -33,7 +33,7 @@ The smoke check writes only generated arrays to system temporary directories and
 - A positive control must actually write and read back the exact known answer; an exception or skip is not a pass.
 - Risk scenarios pass only on exact readback. An exception remains unverified and must fail closed, even if the temporary store appears unchanged.
 - Keep package versions, Dask worker count, Zarr concurrency settings, scenario shape and expected output explicit in reports.
-- Update both `README.md` and `README.en.md` when user-facing behavior changes.
+- Update the English `README.md` and Chinese `README.zh-CN.md` when user-facing behavior changes.
 - Cite upstream reports or specifications that motivate a scenario. Do not copy upstream implementation code or issue attachments.
 - Keep unverified operating systems and storage backends out of support claims.
 
