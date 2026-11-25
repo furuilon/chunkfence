@@ -10,7 +10,7 @@ from chunkfence.cli import main
 class CliTests(unittest.TestCase):
     def test_json_output_and_exit_code_follow_suite_report(self):
         fake_report = {
-            "tool_version": "0.1.0",
+            "tool_version": "0.2.0",
             "python_version": "3.12.0",
             "platform": "Windows",
             "scheduler": "threads",
@@ -24,11 +24,23 @@ class CliTests(unittest.TestCase):
             "exit_code": 1,
         }
         output = io.StringIO()
-        with patch("chunkfence.cli.run_suite", return_value=fake_report):
+        with patch("chunkfence.cli.run_suite", return_value=fake_report) as run:
             with contextlib.redirect_stdout(output):
                 code = main(["run", "--format", "json", "--repeat", "3"])
         self.assertEqual(code, 1)
+        run.assert_called_once_with(repeats=3, scenario=None)
         self.assertEqual(json.loads(output.getvalue()), fake_report)
+
+    def test_named_scenario_is_forwarded_and_unknown_name_has_exit_two(self):
+        with patch("chunkfence.cli.run_suite", return_value={"exit_code": 0}) as run:
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = main(["run", "--scenario", "dask-aligned-control", "--format", "json"])
+            self.assertEqual(code, 0)
+            run.assert_called_once_with(repeats=3, scenario="dask-aligned-control")
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                main(["run", "--scenario", "unknown"])
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(run.call_count, 1)
 
     def test_configuration_error_is_json_and_exit_two(self):
         output = io.StringIO()

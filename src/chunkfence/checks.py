@@ -474,6 +474,7 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
     with tempfile.TemporaryDirectory(prefix="chunkfence-", ignore_cleanup_errors=True) as directory:
         command = [
             sys.executable,
+            "-P",
             "-m",
             "chunkfence._worker",
             name,
@@ -599,13 +600,16 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
     }
 
 
-def run_suite(repeats: int = 3) -> dict[str, object]:
-    """Run all synthetic cases against the currently imported dependency stack."""
-    if not isinstance(repeats, int) or not REPEAT_LIMITS[0] <= repeats <= REPEAT_LIMITS[1]:
+def run_suite(repeats: int = 3, *, scenario: str | None = None) -> dict[str, object]:
+    """Run the selected case, or the full suite when no scenario is specified."""
+    if type(repeats) is not int or not REPEAT_LIMITS[0] <= repeats <= REPEAT_LIMITS[1]:
         raise ValueError(f"repeats must be between {REPEAT_LIMITS[0]} and {REPEAT_LIMITS[1]}")
+    if scenario is not None and scenario not in SCENARIOS:
+        raise ValueError(f"unknown scenario; choose from {', '.join(SCENARIOS)}")
+    selected = SCENARIOS if scenario is None else (scenario,)
     _load_stack()
     versions = {name: importlib.metadata.version(name) for name in _DISTRIBUTIONS}
-    scenarios = [_run_scenario(name, repeats) for name in SCENARIOS]
+    scenarios = [_run_scenario(name, repeats) for name in selected]
     exit_code = 0 if all(item["status"] == "PASS" for item in scenarios) else 1
     return {
         "schema_version": 1,

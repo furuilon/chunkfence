@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 
 from . import __version__
-from .checks import run_suite
+from .checks import SCENARIOS, run_suite
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -19,6 +19,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", help="run the synthetic write/read scenarios")
     run_parser.add_argument("--format", choices=("text", "json"), default="text")
+    run_parser.add_argument(
+        "--scenario", choices=SCENARIOS, help="run only the named scenario (default: run all)"
+    )
     run_parser.add_argument(
         "--repeat",
         type=int,
@@ -73,7 +76,7 @@ def _print_text(report: dict[str, object]) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        report = run_suite(repeats=args.repeat)
+        report = run_suite(repeats=args.repeat, scenario=args.scenario)
     except Exception as exc:
         report = _error_report(type(exc).__name__)
     if args.format == "json":

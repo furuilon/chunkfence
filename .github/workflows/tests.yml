@@ -37,8 +37,11 @@ jobs:
         run: python -m build
       - name: Verify distributions and install the built wheel
         run: python .github/scripts/verify_distributions.py
+      - name: Test the installed wheel
+        run: python -m unittest discover -s tests -v
       - name: Smoke-test installed package entry points
         run: |
           chunkfence --version
           chunkfence run --help
           python -m chunkfence --version
+          chunkfence run --scenario dask-aligned-control --repeat 1

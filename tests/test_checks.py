@@ -181,7 +181,9 @@ class ClassifyErrorTests(unittest.TestCase):
         self.assertIn("not verified", result["runs"][1]["detail"])
         self.assertEqual(run_mock.call_args.kwargs["timeout_seconds"], SCENARIO_TIMEOUT_SECONDS)
         self.assertEqual(run_mock.call_args.kwargs["max_output_bytes"], MAX_WORKER_OUTPUT_BYTES)
-        worker_root = Path(run_mock.call_args.args[0][-1])
+        command = run_mock.call_args.args[0]
+        self.assertEqual(command[:4], [sys.executable, "-P", "-m", "chunkfence._worker"])
+        worker_root = Path(command[-1])
         self.assertFalse(worker_root.exists())
 
     def test_nonzero_worker_exit_cannot_pass_after_reporting_success(self):
@@ -377,6 +379,19 @@ class ClassifyErrorTests(unittest.TestCase):
 
 
 class SuiteIntegrationTests(unittest.TestCase):
+    def test_invalid_selection_and_repeat_are_rejected_before_importing_stack(self):
+        with patch("chunkfence.checks._load_stack") as load_stack:
+            for arguments in ({"scenario": ""}, {"scenario": "unknown"}, {"repeats": True}):
+                with self.subTest(arguments=arguments), self.assertRaises(ValueError):
+                    run_suite(**arguments)
+        load_stack.assert_not_called()
+
+    def test_selected_control_runs_on_its_own(self):
+        report = run_suite(repeats=1, scenario="dask-aligned-control")
+        self.assertEqual([case["id"] for case in report["scenarios"]], ["dask-aligned-control"])
+        self.assertEqual(report["scenarios"][0]["status"], "PASS")
+        self.assertEqual(report["exit_code"], 0)
+
     def test_suite_runs_known_answers_and_control(self):
         report = run_suite(repeats=1)
         self.assertEqual([case["id"] for case in report["scenarios"]], list(SCENARIOS))

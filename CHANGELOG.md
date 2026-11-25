@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — unreleased
+
+- Run a single known case with `--scenario`. The aligned control provides a short installation check.
+- Start each Python worker with safe-path mode to skip the implicit current-directory import entry.
+- Test the installed wheel and its aligned-control entry point in CI.
 
 - Reject worker JSON objects with duplicate keys so ambiguous fields cannot be accepted as a valid PASS result.
 - Reject non-standard `NaN` and `Infinity` constants in worker JSON frames.

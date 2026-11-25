@@ -8,6 +8,8 @@ ChunkFence is a local command-line smoke check. It uses small deterministic synt
 
 Install the project in the target Python environment and run `chunkfence run`. The command reports runtime and package versions, each scenario's outcome, a readback difference or exception type, and an optional JSON result. Its exit status can be used in CI: `0` means every scenario passed; `1` means at least one scenario failed or could not be verified, including a scenario exception, timeout, or worker failure; `2` means a command-level error, such as invalid arguments, dependency loading failure, or an unhandled error that cannot be attributed to one scenario. Ordinary scenario errors are reported as `FAIL` and return `1`.
 
+Use `--scenario NAME` to run one of the IDs listed by `chunkfence run --help`. The report and exit status summarize the selected cases. The aligned control is a quick installation check. The default run also covers the three risk cases.
+
 ## Checks in the first version
 
 1. Append data with Xarray to a Zarr v3 store using rectilinear chunks.
