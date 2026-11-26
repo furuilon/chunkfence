@@ -23,7 +23,7 @@ Risk scenarios repeat to increase the chance of detecting concurrent-write failu
 
 - Each run uses fixed-size in-memory arrays and a new system temporary directory.
 - The parent attempts to delete each temporary store when its scenario finishes. Temporary files may remain if it cannot confirm that the worker stopped.
-- Each scenario and its repetitions run in a separate child process with a 15-second worker execution limit. On timeout or output overflow, the parent makes at most two termination attempts, each with a wait of up to 0.5 seconds, and waits up to one second for stdout to drain. If it still cannot confirm that the worker stopped, it reports `FAIL` and warns that temporary cleanup may be incomplete; the temporary root is cleaned after a confirmed exit or termination.
+- Each scenario and its repetitions run in a separate child process with a default 15-second execution limit per scenario, configurable from 1 to 120 seconds. On timeout or output overflow, the parent makes at most two termination attempts, each with a wait of up to 0.5 seconds, and waits up to one second for stdout to drain. If it still cannot confirm that the worker stopped, it reports `FAIL` and warns that temporary cleanup may be incomplete; the temporary root is cleaned after a confirmed exit or termination.
 - Worker stdout is a strict JSON-lines protocol capped at 64 KiB per scenario; stderr is discarded. Duplicate object keys at any depth and non-standard `NaN`/`Infinity` constants are rejected. A passing frame must have the exact schema and match its scenario's expected Zarr format, array shape, and dtype. Missing, malformed, duplicate, out-of-order, extra, or semantically inconsistent records and output-limit violations are reported as `FAIL`.
 - Dask uses two `threads` workers. Zarr async concurrency and its internal thread pool are each limited to two, and are recorded in the JSON environment summary.
 - The command accepts no user-data path and does not scan the current repository.
@@ -34,7 +34,7 @@ Risk scenarios repeat to increase the chance of detecting concurrent-write failu
 ## Outcome rules
 
 - **PASS:** The write completes and native Zarr readback matches the independent known-answer array in shape, dtype, and every value.
-- **FAIL:** Any scenario raises an exception, even if the store appears unchanged, because its write outcome was not verified; exceeds 15 seconds; exceeds the output limit; has duplicate JSON object keys, non-standard `NaN`/`Infinity` constants, unknown or missing PASS fields, invalid or unexpected shape/dtype/Zarr metadata, or missing, malformed, duplicate, out-of-order, or extra worker records; the worker exits early or returns an invalid result; a positive control cannot write and read back exactly; a risk case reads back different values; or the store changes before an exception. This version does not use exception text as proof of a safe refusal.
+- **FAIL:** Any scenario raises an exception, even if the store appears unchanged, because its write outcome was not verified; exceeds the configured worker time limit; exceeds the output limit; has duplicate JSON object keys, non-standard `NaN`/`Infinity` constants, unknown or missing PASS fields, invalid or unexpected shape/dtype/Zarr metadata, or missing, malformed, duplicate, out-of-order, or extra worker records; the worker exits early or returns an invalid result; a positive control cannot write and read back exactly; a risk case reads back different values; or the store changes before an exception. This version does not use exception text as proof of a safe refusal.
 - Missing dependencies, runtime failures, and uncertain outcomes are not reported as `PASS`.
 - No exception is currently recognized as a safe refusal. A future version may add one only with a documented upstream contract and regression tests showing that unrelated errors cannot pass.
 
@@ -44,7 +44,7 @@ The first version is not a general Zarr-format validator, a complete Zarr v2 che
 
 ## Dependencies and platforms
 
-Python 3.11 or newer is required. The check extra provides NumPy, Dask Array, Xarray, and Zarr-Python. The project is intended for Windows, Linux, and macOS on ordinary local temporary filesystems; only combinations actually tested locally or by hosted CI may be called verified. NFS, object storage, parallel filesystems, and other Zarr stores are outside the current support claim.
+Python 3.12 or later is required for the declared check stack. The check extra provides NumPy, Dask Array, Xarray, and Zarr-Python. The project is intended for Windows, Linux, and macOS on ordinary local temporary filesystems; only combinations actually tested locally or by hosted CI may be called verified. NFS, object storage, parallel filesystems, and other Zarr stores are outside the current support claim.
 
 ## Problem sources
 

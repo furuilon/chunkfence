@@ -4,7 +4,7 @@ Thanks for helping improve ChunkFence. Keep changes focused on the documented lo
 
 ## Development setup
 
-Use Python 3.11 or newer. To install the project and its checker dependencies in a clean environment:
+Use Python 3.12 or newer. To install the project and its checker dependencies in a clean environment:
 
 ```powershell
 python -m venv .venv

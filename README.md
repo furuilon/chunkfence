@@ -16,7 +16,7 @@ ChunkFence is a local smoke-check command. It creates small known-answer arrays,
 
 ## Install
 
-Python 3.11 or newer is required. ChunkFence is not published on PyPI yet; install it from the project source directory:
+Use Python 3.12 or later. The supported check stack requires Zarr 3.4.2 or later. ChunkFence is not published on PyPI yet; install it from the project source directory:
 
 ```powershell
 python -m venv .venv
@@ -48,7 +48,7 @@ chunkfence run --format json
 After installation, use the aligned control to check that temporary storage can be written and read. A successful run lists just this scenario and exits with 0. Run the full suite above to inspect the three risk cases. See `chunkfence run --help` for all scenario IDs.
 
 ```powershell
-chunkfence run --scenario dask-aligned-control --repeat 1
+chunkfence run --scenario dask-aligned-control --repeat 1 --timeout-seconds 60
 ```
 
 You can also run the module directly:
@@ -59,7 +59,7 @@ python -m chunkfence run --format json
 
 JSON is written to standard output. Use shell redirection to keep a report; the command does not currently accept a report-file path.
 
-The command creates only small synthetic arrays and temporary Zarr stores. It does not read or modify data in the current directory, and it does not connect to the network or remote storage. Each scenario runs three times by default with two Dask threads; Zarr async concurrency and its internal thread pool are each limited to two. Each scenario runs in its own child process with a 15-second worker execution limit. On timeout or output overflow, the parent makes at most two termination attempts, each with a 0.5-second wait, and waits at most one second for stdout to drain. If the parent still cannot confirm that the worker stopped, the scenario fails and the report warns that temporary cleanup may be incomplete. At most 64 KiB of worker stdout is retained; stderr is discarded. Timeouts, output-limit violations, duplicate JSON object keys at any depth, non-standard `NaN`/`Infinity` constants, missing, malformed, duplicate, out-of-order, or extra worker records, and PASS metadata that differs from the scenario's known answer are reported as `FAIL`. The report includes scheduler settings. Exception reports omit raw third-party messages and show only the error type and a safe summary, so local paths are not copied into CI logs.
+The command creates only small synthetic arrays and temporary Zarr stores. It does not read or modify data in the current directory, and it does not connect to the network or remote storage. Each scenario runs three times by default with two Dask threads; Zarr async concurrency and its internal thread pool are each limited to two. Each scenario runs in its own child process with a default 15-second worker execution limit. Use `--timeout-seconds` (1–120) when a slow runner needs more time. On timeout or output overflow, the parent makes at most two termination attempts, each with a 0.5-second wait, and waits at most one second for stdout to drain. If the parent still cannot confirm that the worker stopped, the scenario fails and the report warns that temporary cleanup may be incomplete. At most 64 KiB of worker stdout is retained; stderr is discarded. Timeouts, output-limit violations, duplicate JSON object keys at any depth, non-standard `NaN`/`Infinity` constants, missing, malformed, duplicate, out-of-order, or extra worker records, and PASS metadata that differs from the scenario's known answer are reported as `FAIL`. The report includes scheduler settings. Exception reports omit raw third-party messages and show only the error type and a safe summary, so local paths are not copied into CI logs.
 
 ## Read the result
 

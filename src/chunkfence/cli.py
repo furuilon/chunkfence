@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 
 from . import __version__
-from .checks import SCENARIOS, run_suite
+from .checks import SCENARIO_TIMEOUT_LIMITS, SCENARIO_TIMEOUT_SECONDS, SCENARIOS, run_suite
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -27,6 +27,13 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=3,
         help="repetitions per scenario (1 to 10; default: 3)",
+    )
+    low, high = SCENARIO_TIMEOUT_LIMITS
+    run_parser.add_argument(
+        "--timeout-seconds",
+        type=int,
+        default=SCENARIO_TIMEOUT_SECONDS,
+        help=f"worker time limit per scenario ({low} to {high}; default: %(default)s)",
     )
     return parser
 
@@ -76,7 +83,11 @@ def _print_text(report: dict[str, object]) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        report = run_suite(repeats=args.repeat, scenario=args.scenario)
+        report = run_suite(
+            repeats=args.repeat,
+            scenario=args.scenario,
+            timeout_seconds=args.timeout_seconds,
+        )
     except Exception as exc:
         report = _error_report(type(exc).__name__)
     if args.format == "json":

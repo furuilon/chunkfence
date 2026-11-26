@@ -16,7 +16,7 @@ ChunkFence 是一个本地冒烟检查命令。它会生成很小的已知数组
 
 ## 安装
 
-需要 Python 3.11 或更新版本。ChunkFence 尚未发布到 PyPI；从项目源码目录安装：
+使用 Python 3.12 或更新版本。检查所用的依赖包含 Zarr 3.4.2 或更新版本。ChunkFence 尚未发布到 PyPI；从项目源码目录安装：
 
 ```powershell
 python -m venv .venv
@@ -48,7 +48,7 @@ chunkfence run --format json
 首次安装后，先用对齐控制检查临时存储能否正常写入和读回。成功时只列出这一个场景，退出码为 0。再运行上面的完整检查，查看另外三条风险路径。所有场景 ID 可用 `chunkfence run --help` 查看。
 
 ```powershell
-chunkfence run --scenario dask-aligned-control --repeat 1
+chunkfence run --scenario dask-aligned-control --repeat 1 --timeout-seconds 60
 ```
 
 也可以通过 Python 模块运行：
@@ -59,7 +59,7 @@ python -m chunkfence run --format json
 
 JSON 输出到标准输出。需要保留报告时，可用 shell 重定向保存；程序本身目前没有报告文件参数。
 
-命令只创建小型合成数组和临时 Zarr store。它不会读取或改写当前目录中的数据，也不会连接网络或远程存储。每个场景默认重复三次，使用两个 Dask 线程，并将 Zarr 异步并发与内部线程池各限制为两个。每个场景在独立子进程中运行，worker 执行时限为 15 秒；超时或输出超限时，父进程最多进行两次、每次等待 0.5 秒的终止尝试，并最多等待 1 秒读取完 stdout。若仍无法确认 worker 已停止，场景会失败，并报告临时目录清理可能不完整。worker stdout 最多保留 64 KiB，stderr 直接丢弃。超时、输出超限、任意层级的重复 JSON 键、`NaN`/`Infinity` 非标准常量，或 worker 输出缺失、格式错误、重复、乱序、多余，及 PASS 元数据与场景已知答案不符都会标为 `FAIL`。报告会记录调度参数。异常报告省略第三方异常原文，只保留异常类型和安全摘要，以免本机路径出现在 CI 日志中。
+命令只创建小型合成数组和临时 Zarr store。它不会读取或改写当前目录中的数据，也不会连接网络或远程存储。每个场景默认重复三次，使用两个 Dask 线程，并将 Zarr 异步并发与内部线程池各限制为两个。每个场景在独立子进程中运行，worker 默认执行时限为 15 秒，可通过 `--timeout-seconds` 设为 1 至 120 秒。超时或输出超限时，父进程最多进行两次、每次等待 0.5 秒的终止尝试，并最多等待 1 秒读取完 stdout。若仍无法确认 worker 已停止，场景会失败，并报告临时目录清理可能不完整。worker stdout 最多保留 64 KiB，stderr 直接丢弃。超时、输出超限、任意层级的重复 JSON 键、`NaN`/`Infinity` 非标准常量，或 worker 输出缺失、格式错误、重复、乱序、多余，及 PASS 元数据与场景已知答案不符都会标为 `FAIL`。报告会记录调度参数。异常报告省略第三方异常原文，只保留异常类型和安全摘要，以免本机路径出现在 CI 日志中。
 
 ## 如何读结果
 

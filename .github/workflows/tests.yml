@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.12", "3.13"]
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,4 +44,4 @@ jobs:
           chunkfence --version
           chunkfence run --help
           python -m chunkfence --version
-          chunkfence run --scenario dask-aligned-control --repeat 1
+          chunkfence run --scenario dask-aligned-control --repeat 1 --timeout-seconds 60

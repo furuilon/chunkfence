@@ -2,6 +2,9 @@
 
 ## 0.2.0 — unreleased
 
+- Let slow runners set a bounded per-scenario timeout while preserving the default and reporting the chosen limit.
+- Require Python 3.12 or later to match the declared Zarr dependency.
+
 - Run a single known case with `--scenario`. The aligned control provides a short installation check.
 - Start each Python worker with safe-path mode to skip the implicit current-directory import entry.
 - Test the installed wheel and its aligned-control entry point in CI.

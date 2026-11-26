@@ -26,6 +26,7 @@ SCENARIOS = (
 )
 REPEAT_LIMITS = (1, 10)
 SCENARIO_TIMEOUT_SECONDS = 15
+SCENARIO_TIMEOUT_LIMITS = (1, 120)
 MAX_WORKER_OUTPUT_BYTES = 64 * 1024
 _WORKER_READ_CHUNK_BYTES = 8 * 1024
 _WORKER_TERMINATION_GRACE_SECONDS = 0.5
@@ -460,7 +461,9 @@ def _run_once(name: str, stack: dict[str, Any], root: Path) -> dict[str, object]
     return result
 
 
-def _run_scenario(name: str, repeats: int) -> dict[str, object]:
+def _run_scenario(
+    name: str, repeats: int, *, timeout_seconds: int = SCENARIO_TIMEOUT_SECONDS
+) -> dict[str, object]:
     """Run one scenario in a killable child process with parent-owned temp storage."""
 
     def fill_missing_runs(
@@ -484,7 +487,7 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
         try:
             captured = _capture_worker_output(
                 command,
-                timeout_seconds=SCENARIO_TIMEOUT_SECONDS,
+                timeout_seconds=timeout_seconds,
                 max_output_bytes=MAX_WORKER_OUTPUT_BYTES,
             )
         except OSError as exc:
@@ -555,7 +558,7 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
                 "id": name,
                 "status": "FAIL",
                 "worker_timed_out": True,
-                "timeout_seconds": SCENARIO_TIMEOUT_SECONDS,
+                "timeout_seconds": timeout_seconds,
                 "runs": runs,
             }
 
@@ -600,16 +603,24 @@ def _run_scenario(name: str, repeats: int) -> dict[str, object]:
     }
 
 
-def run_suite(repeats: int = 3, *, scenario: str | None = None) -> dict[str, object]:
+def run_suite(
+    repeats: int = 3,
+    *,
+    scenario: str | None = None,
+    timeout_seconds: int = SCENARIO_TIMEOUT_SECONDS,
+) -> dict[str, object]:
     """Run the selected case, or the full suite when no scenario is specified."""
     if type(repeats) is not int or not REPEAT_LIMITS[0] <= repeats <= REPEAT_LIMITS[1]:
         raise ValueError(f"repeats must be between {REPEAT_LIMITS[0]} and {REPEAT_LIMITS[1]}")
     if scenario is not None and scenario not in SCENARIOS:
         raise ValueError(f"unknown scenario; choose from {', '.join(SCENARIOS)}")
+    low, high = SCENARIO_TIMEOUT_LIMITS
+    if type(timeout_seconds) is not int or not low <= timeout_seconds <= high:
+        raise ValueError(f"timeout_seconds must be between {low} and {high}")
     selected = SCENARIOS if scenario is None else (scenario,)
     _load_stack()
     versions = {name: importlib.metadata.version(name) for name in _DISTRIBUTIONS}
-    scenarios = [_run_scenario(name, repeats) for name in selected]
+    scenarios = [_run_scenario(name, repeats, timeout_seconds=timeout_seconds) for name in selected]
     exit_code = 0 if all(item["status"] == "PASS" for item in scenarios) else 1
     return {
         "schema_version": 1,
@@ -622,7 +633,7 @@ def run_suite(repeats: int = 3, *, scenario: str | None = None) -> dict[str, obj
         "scheduler_workers": DASK_WORKERS,
         "zarr_async_concurrency": ZARR_ASYNC_CONCURRENCY,
         "zarr_threading_max_workers": ZARR_THREADING_MAX_WORKERS,
-        "scenario_timeout_seconds": SCENARIO_TIMEOUT_SECONDS,
+        "scenario_timeout_seconds": timeout_seconds,
         "repeats_per_scenario": repeats,
         "storage_scope": (
             "temporary local directories; cleanup is attempted after each scenario; "

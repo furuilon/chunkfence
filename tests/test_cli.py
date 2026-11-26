@@ -28,15 +28,19 @@ class CliTests(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 code = main(["run", "--format", "json", "--repeat", "3"])
         self.assertEqual(code, 1)
-        run.assert_called_once_with(repeats=3, scenario=None)
+        run.assert_called_once_with(repeats=3, scenario=None, timeout_seconds=15)
         self.assertEqual(json.loads(output.getvalue()), fake_report)
 
     def test_named_scenario_is_forwarded_and_unknown_name_has_exit_two(self):
         with patch("chunkfence.cli.run_suite", return_value={"exit_code": 0}) as run:
             with contextlib.redirect_stdout(io.StringIO()):
-                code = main(["run", "--scenario", "dask-aligned-control", "--format", "json"])
+                code = main(
+                    ["run", "--scenario", "dask-aligned-control", "--timeout-seconds", "60"]
+                )
             self.assertEqual(code, 0)
-            run.assert_called_once_with(repeats=3, scenario="dask-aligned-control")
+            run.assert_called_once_with(
+                repeats=3, scenario="dask-aligned-control", timeout_seconds=60
+            )
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
                 main(["run", "--scenario", "unknown"])
             self.assertEqual(error.exception.code, 2)
