@@ -6,12 +6,14 @@ ChunkFence 是一个本地冒烟检查命令。它会生成很小的已知数组
 
 > ChunkFence 只检查列出的合成场景。通过不代表你的数据、代码、存储后端或整个生产流程都已验证。
 
-[English README](README.md) · [范围与限制](PROJECT_SPEC.md) · [架构说明](ARCHITECTURE.md) · [来源与相邻测试](docs/REFERENCES.md) · [变更记录](CHANGELOG.md)
+[English](README.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md)
+
+[范围与限制](PROJECT_SPEC.md) · [架构说明](ARCHITECTURE.md) · [来源与相邻测试](docs/REFERENCES.md) · [变更记录](CHANGELOG.md)
 
 ## 适用情况
 
 - 在升级 Dask、Xarray 或 Zarr 前检查当前环境的已知写入边界。
-- 在科学数据项目的 CI 中运行一个快速本地 stack smoke check。
+- 在科学数据项目的 CI 中运行一个快速本机依赖组合检查。
 - 捕获带包版本的 JSON 输出，便于比较依赖升级前后行为。
 
 ## 安装
@@ -28,6 +30,7 @@ python -m pip install -e ".[check]"
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[check]"
+.\.venv\Scripts\python.exe -m chunkfence run --scenario dask-aligned-control --repeat 1 --timeout-seconds 60
 ```
 
 若要检查**现有环境中已经安装的精确依赖组合**，可在该环境中只安装 ChunkFence 本身，不让 pip 自动升级/替换检查对象：
@@ -59,7 +62,7 @@ python -m chunkfence run --format json
 
 JSON 输出到标准输出。需要保留报告时，可用 shell 重定向保存；程序本身目前没有报告文件参数。
 
-命令只创建小型合成数组和临时 Zarr store。它不会读取或改写当前目录中的数据，也不会访问外部网络端点或远程存储。每个场景默认重复三次，使用两个 Dask 线程，并将 Zarr 异步并发与内部线程池各限制为两个。每个场景在独立子进程中运行，worker 默认执行时限为 15 秒，可通过 `--timeout-seconds` 设为 1 至 120 秒。超时或输出超限时，父进程最多进行两次、每次等待 0.5 秒的终止尝试，并最多等待 1 秒读取完 stdout。若仍无法确认 worker 已停止，场景会失败，并报告临时目录清理可能不完整。worker stdout 最多保留 64 KiB，stderr 直接丢弃。超时、输出超限、任意层级的重复 JSON 键、`NaN`/`Infinity` 非标准常量，或 worker 输出缺失、格式错误、重复、乱序、多余，及 PASS 元数据与场景已知答案不符都会标为 `FAIL`。报告会记录调度参数。异常报告省略第三方异常原文，只保留异常类型和安全摘要，以免本机路径出现在 CI 日志中。
+工具只写临时 Zarr 存储。每个场景默认在子进程中运行三次，整个场景限时 15 秒。运行环境较慢时，可按上面的命令调整时限。进程和报告的细节见[架构说明](ARCHITECTURE.md)。
 
 在 Windows 上，Zarr 的 asyncio 事件循环需要本机环回套接字。如果对齐控制在受限环境中超时，先确认运行环境允许本机环回，再重试并解读风险场景。
 

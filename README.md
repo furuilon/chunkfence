@@ -6,7 +6,9 @@ ChunkFence is a local smoke-check command. It creates small known-answer arrays,
 
 > ChunkFence covers only its listed synthetic cases. A pass does not validate your data, code, storage backend, or complete production workflow.
 
-[中文 README](README.zh-CN.md) · [Scope and limits](PROJECT_SPEC.en.md) · [Architecture](ARCHITECTURE.en.md) · [Sources and neighboring tests](docs/REFERENCES.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md)
+
+[Scope and limits](PROJECT_SPEC.en.md) · [Architecture](ARCHITECTURE.en.md) · [Sources and neighboring tests](docs/REFERENCES.md) · [Changelog](CHANGELOG.md)
 
 ## When to use it
 
@@ -28,6 +30,7 @@ If PowerShell blocks environment activation, use the environment's interpreter d
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[check]"
+.\.venv\Scripts\python.exe -m chunkfence run --scenario dask-aligned-control --repeat 1 --timeout-seconds 60
 ```
 
 To check the **exact dependency combination already installed** in an environment without letting pip upgrade or replace the packages being checked, install only ChunkFence:
@@ -59,7 +62,7 @@ python -m chunkfence run --format json
 
 JSON is written to standard output. Use shell redirection to keep a report; the command does not currently accept a report-file path.
 
-The command creates only small synthetic arrays and temporary Zarr stores. It does not read or modify data in the current directory, and does not access external network endpoints or remote storage. Each scenario runs three times by default with two Dask threads; Zarr async concurrency and its internal thread pool are each limited to two. Each scenario runs in its own child process with a default 15-second worker execution limit. Use `--timeout-seconds` (1–120) when a slow runner needs more time. On timeout or output overflow, the parent makes at most two termination attempts, each with a 0.5-second wait, and waits at most one second for stdout to drain. If the parent still cannot confirm that the worker stopped, the scenario fails and the report warns that temporary cleanup may be incomplete. At most 64 KiB of worker stdout is retained; stderr is discarded. Timeouts, output-limit violations, duplicate JSON object keys at any depth, non-standard `NaN`/`Infinity` constants, missing, malformed, duplicate, out-of-order, or extra worker records, and PASS metadata that differs from the scenario's known answer are reported as `FAIL`. The report includes scheduler settings. Exception reports omit raw third-party messages and show only the error type and a safe summary, so local paths are not copied into CI logs.
+The checks use scratch Zarr stores. By default each scenario runs three times in a worker with a 15-second limit. Use the options above for a slower runner. For the worker protocol and resource limits, see [Architecture](ARCHITECTURE.en.md).
 
 On Windows, the Zarr asyncio event loop needs local loopback sockets. If the aligned control times out in a restricted environment, check that the runner permits loopback and retry before interpreting the risk cases.
 

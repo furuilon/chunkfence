@@ -7,7 +7,14 @@ import json
 from collections.abc import Sequence
 
 from . import __version__
-from .checks import SCENARIO_TIMEOUT_LIMITS, SCENARIO_TIMEOUT_SECONDS, SCENARIOS, run_suite
+from .checks import (
+    SCENARIO_TIMEOUT_LIMITS,
+    SCENARIO_TIMEOUT_SECONDS,
+    SCENARIOS,
+    MissingDependencyError,
+    RunOptionError,
+    run_suite,
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -38,7 +45,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _error_report(error_type: str) -> dict[str, object]:
+def _error_report(error_type: str, message: str | None = None) -> dict[str, object]:
     return {
         "schema_version": 1,
         "tool": "ChunkFence",
@@ -46,10 +53,7 @@ def _error_report(error_type: str) -> dict[str, object]:
         "status": "ERROR",
         "error": {
             "type": error_type,
-            "message": (
-                "The check could not complete. Exception text is omitted because it may contain "
-                "local paths."
-            ),
+            "message": message or "The check could not complete. See the error type.",
         },
         "exit_code": 2,
     }
@@ -88,6 +92,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             scenario=args.scenario,
             timeout_seconds=args.timeout_seconds,
         )
+    except MissingDependencyError:
+        report = _error_report(
+            "MissingDependencyError",
+            'From the project directory, run python -m pip install ".[check]".',
+        )
+    except RunOptionError as exc:
+        report = _error_report("ValueError", str(exc))
     except Exception as exc:
         report = _error_report(type(exc).__name__)
     if args.format == "json":

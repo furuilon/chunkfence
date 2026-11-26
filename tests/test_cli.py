@@ -4,6 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from chunkfence.checks import MissingDependencyError
 from chunkfence.cli import main
 
 
@@ -68,6 +69,30 @@ class CliTests(unittest.TestCase):
         self.assertEqual(report["error"]["type"], "ValueError")
         self.assertNotIn("Alice", output.getvalue())
         self.assertNotIn("private", output.getvalue())
+
+    def test_missing_dependency_reports_install_command_without_raw_error(self):
+        output = io.StringIO()
+        with (
+            patch("chunkfence.cli.run_suite", side_effect=MissingDependencyError("private")),
+            contextlib.redirect_stdout(output),
+        ):
+            code = main(["run", "--format", "json"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(code, 2)
+        self.assertEqual(report["error"]["type"], "MissingDependencyError")
+        self.assertIn('python -m pip install ".[check]"', report["error"]["message"])
+        self.assertNotIn("private", output.getvalue())
+
+    def test_invalid_limits_explain_the_range_in_json(self):
+        for option, maximum in (("--repeat", 10), ("--timeout-seconds", 120)):
+            output = io.StringIO()
+            with self.subTest(option=option), contextlib.redirect_stdout(output):
+                code = main(["run", option, str(maximum + 1), "--format", "json"])
+                report = json.loads(output.getvalue())
+                self.assertEqual(code, 2)
+                self.assertEqual(report["error"]["type"], "ValueError")
+                self.assertIn(option, report["error"]["message"])
+                self.assertIn(str(maximum), report["error"]["message"])
 
     def test_unexpected_runtime_error_is_reported_without_false_success(self):
         output = io.StringIO()

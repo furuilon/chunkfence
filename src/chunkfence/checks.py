@@ -63,6 +63,10 @@ class MissingDependencyError(RuntimeError):
     """Raised when an optional array-stack dependency is unavailable."""
 
 
+class RunOptionError(ValueError):
+    """A caller-supplied option did not match the configured scenario or range."""
+
+
 @dataclass(frozen=True)
 class _WorkerCapture:
     stdout: bytes
@@ -611,12 +615,14 @@ def run_suite(
 ) -> dict[str, object]:
     """Run the selected case, or the full suite when no scenario is specified."""
     if type(repeats) is not int or not REPEAT_LIMITS[0] <= repeats <= REPEAT_LIMITS[1]:
-        raise ValueError(f"repeats must be between {REPEAT_LIMITS[0]} and {REPEAT_LIMITS[1]}")
+        raise RunOptionError(
+            f"--repeat must be an integer between {REPEAT_LIMITS[0]} and {REPEAT_LIMITS[1]}."
+        )
     if scenario is not None and scenario not in SCENARIOS:
-        raise ValueError(f"unknown scenario; choose from {', '.join(SCENARIOS)}")
+        raise RunOptionError(f"Choose a --scenario from {', '.join(SCENARIOS)}.")
     low, high = SCENARIO_TIMEOUT_LIMITS
     if type(timeout_seconds) is not int or not low <= timeout_seconds <= high:
-        raise ValueError(f"timeout_seconds must be between {low} and {high}")
+        raise RunOptionError(f"--timeout-seconds must be an integer between {low} and {high}.")
     selected = SCENARIOS if scenario is None else (scenario,)
     _load_stack()
     versions = {name: importlib.metadata.version(name) for name in _DISTRIBUTIONS}

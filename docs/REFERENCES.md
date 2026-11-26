@@ -16,10 +16,7 @@ The scenario parameter layouts are adapted from these public reproductions. Chun
 - [zarr_implementations](https://github.com/zarr-developers/zarr_implementations) tests writer-to-reader format and codec interoperability. That is useful adjacent coverage; it is not the same as checking concurrent write correctness for a user's installed Xarray/Dask/Zarr combination.
 - [Zarr concurrency guidance](https://zarr.readthedocs.io/en/stable/user-guide/performance/) describes how Dask thread counts interact with Zarr async I/O and its internal thread pool. ChunkFence uses a small, reported two-worker configuration to bound these synthetic probes; this does not model every user's workload.
 
-The current project is an executable, local-stack smoke check for a short list of known-answer operations. Its value should be reassessed if the upstream fixes make these scenarios safe or if a more direct downstream tool covers the same workflow.
-
 ## Current upstream status rechecked 2026-11-20
 
 - Xarray [#11674](https://github.com/pydata/xarray/issues/11674) remained open when checked.
 - Dask [#12583](https://github.com/dask/dask/issues/12583) and its linked proposals [#12587](https://github.com/dask/dask/pull/12587) and [#12588](https://github.com/dask/dask/pull/12588) remained open when checked. This is active upstream work and a direct alternative to a standalone Dask-only implementation.
-- This status check does not prove broad adoption, comprehensive originality, or legal clearance. The project contains its own synthetic fixtures and does not redistribute upstream source or issue attachments.

@@ -2,6 +2,8 @@
 
 ## 0.2.0 — unreleased
 
+- Explain missing check dependencies and invalid option ranges in text and JSON errors.
+- Include localized guides in the verified source archive.
 - Let slow runners set a bounded per-scenario timeout while preserving the default and reporting the chosen limit.
 - Require Python 3.12 or later to match the declared Zarr dependency.
 
