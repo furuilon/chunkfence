@@ -31,6 +31,8 @@ Risk scenarios repeat to increase the chance of detecting concurrent-write failu
 - JSON is written to standard output; this version has no report-file option.
 - Raw exception messages are omitted because dependency messages can expose local paths; reports show the error type and a safe classification summary.
 
+On Windows, Zarr's asyncio event loop needs permission to create local loopback sockets. The scenarios do not use remote storage or external endpoints.
+
 ## Outcome rules
 
 - **PASS:** The write completes and native Zarr readback matches the independent known-answer array in shape, dtype, and every value.

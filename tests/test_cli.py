@@ -35,7 +35,15 @@ class CliTests(unittest.TestCase):
         with patch("chunkfence.cli.run_suite", return_value={"exit_code": 0}) as run:
             with contextlib.redirect_stdout(io.StringIO()):
                 code = main(
-                    ["run", "--scenario", "dask-aligned-control", "--timeout-seconds", "60"]
+                    [
+                        "run",
+                        "--scenario",
+                        "dask-aligned-control",
+                        "--timeout-seconds",
+                        "60",
+                        "--format",
+                        "json",
+                    ]
                 )
             self.assertEqual(code, 0)
             run.assert_called_once_with(
