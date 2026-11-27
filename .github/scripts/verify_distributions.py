@@ -31,6 +31,8 @@ SUBMISSION_TRACKED_FILES = {
     "README.en.md",
     "README.zh-CN.md",
     "README.md",
+    "assets/README.md",
+    "assets/chunkfence-icon.svg",
     "docs/REFERENCES.md",
     "docs/i18n/README.de.md",
     "docs/i18n/README.es.md",

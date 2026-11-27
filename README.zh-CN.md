@@ -1,5 +1,7 @@
 # ChunkFence
 
+<p align="center"><img src="assets/chunkfence-icon.svg" alt="ChunkFence 数组块边界标识" width="112"></p>
+
 **用临时合成数据检查当前 Dask、Xarray 与 Zarr 组合的几个已知写入边界。**
 
 ChunkFence 是一个本地冒烟检查命令。它会生成很小的已知数组，在系统临时目录运行几种 chunk、shard 和 append 写入，再直接从 Zarr 读回并逐项比较。输出包含组件版本、场景结果和适合 CI 判断的退出码。

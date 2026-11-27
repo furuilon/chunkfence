@@ -12,3 +12,4 @@ recursive-include .github/scripts *.py
 include docs/REFERENCES.md
 recursive-include tests *.py
 recursive-include docs/i18n README.*.md
+include assets/README.md assets/chunkfence-icon.svg

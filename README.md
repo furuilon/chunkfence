@@ -1,5 +1,7 @@
 # ChunkFence
 
+<p align="center"><img src="assets/chunkfence-icon.svg" alt="ChunkFence project icon" width="112"></p>
+
 **Check a few known write-boundary cases in your installed Dask, Xarray, and Zarr stack using disposable synthetic data.**
 
 ChunkFence is a local smoke-check command. It creates small known-answer arrays, exercises selected chunk, shard, and append paths in temporary directories, reads the values back from Zarr, and compares them element by element. The report includes package versions, per-scenario outcomes, and a CI-friendly exit status.
