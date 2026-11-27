@@ -35,7 +35,7 @@ On Windows, Zarr's asyncio event loop needs permission to create local loopback 
 
 ## Outcome rules
 
-- **PASS:** The write completes and native Zarr readback matches the independent known-answer array in shape, dtype, and every value.
+- **PASS:** The write completes and native Zarr readback matches the independent known-answer array in shape, dtype, and every value. Both Dask cases also verify their stored chunk dimensions.
 - **FAIL:** Any scenario raises an exception, even if the store appears unchanged, because its write outcome was not verified; exceeds the configured worker time limit; exceeds the output limit; has duplicate JSON object keys, non-standard `NaN`/`Infinity` constants, unknown or missing PASS fields, invalid or unexpected shape/dtype/Zarr metadata, or missing, malformed, duplicate, out-of-order, or extra worker records; the worker exits early or returns an invalid result; a positive control cannot write and read back exactly; a risk case reads back different values; or the store changes before an exception. This version does not use exception text as proof of a safe refusal.
 - Missing dependencies, runtime failures, and uncertain outcomes are not reported as `PASS`.
 - No exception is currently recognized as a safe refusal. A future version may add one only with a documented upstream contract and regression tests showing that unrelated errors cannot pass.

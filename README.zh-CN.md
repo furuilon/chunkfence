@@ -45,15 +45,17 @@ python -m pip install --no-deps -e .
 
 ## 运行
 
-```powershell
-chunkfence run
-chunkfence run --format json
-```
-
-首次安装后，先用对齐控制检查临时存储能否正常写入和读回。成功时只列出这一个场景，退出码为 0。再运行上面的完整检查，查看另外三条风险路径。所有场景 ID 可用 `chunkfence run --help` 查看。
+先运行对齐控制，确认当前环境能在临时存储中写入并读回已知数组。成功时退出码为 0。
 
 ```powershell
 chunkfence run --scenario dask-aligned-control --repeat 1 --timeout-seconds 60
+```
+
+然后可运行完整检查，查看另外三条路径。
+
+```powershell
+chunkfence run
+chunkfence run --format json
 ```
 
 也可以通过 Python 模块运行：
@@ -70,7 +72,7 @@ JSON 输出到标准输出。需要保留报告时，可用 shell 重定向保�
 
 ## 如何读结果
 
-- `PASS` 只表示写操作完成，读回的 shape、dtype 和每个值都与已知答案完全一致。
+- `PASS` 表示读回的形状、类型和每个值均与已知答案一致。两条 Dask 场景还会核对实际存储的分块维度。
 - `FAIL` 表示读回值不同、任意异常使写入结果无法验证、场景超时、工作进程异常退出、输出超限或结果协议无效。即使异常看似来自上游的安全拒绝，本版也不会将异常判为通过。
 - 退出码 `0` 表示本次运行的所有场景均通过；`1` 表示至少有一个风险或无法验证的场景（包括场景内异常、超时或工作进程失败）；`2` 表示命令级错误，例如参数解析、依赖加载失败，或无法归入单个场景的未处理错误。普通场景错误会记为 `FAIL` 并返回 `1`。
 

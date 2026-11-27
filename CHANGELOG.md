@@ -2,6 +2,7 @@
 
 ## 0.2.0 — unreleased
 
+- Confirm the stored chunk dimensions in each Dask scenario before accepting a passing readback.
 - Explain missing check dependencies and invalid option ranges in text and JSON errors.
 - Include localized guides in the verified source archive.
 - Let slow runners set a bounded per-scenario timeout while preserving the default and reporting the chosen limit.

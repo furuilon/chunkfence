@@ -28,6 +28,7 @@ def _pass_frame(name: str, index: int) -> str:
         shape, dtype = [10], "float32"
     else:
         shape, dtype = [10, 10], "int64"
+    chunks = {"dask-misaligned-chunks": [4, 4], "dask-aligned-control": [2, 2]}.get(name)
     return (
         json.dumps(
             {
@@ -43,7 +44,7 @@ def _pass_frame(name: str, index: int) -> str:
                         "zarr_format": 3,
                         "shape": shape,
                         "dtype": dtype,
-                        "chunks": None,
+                        "chunks": chunks,
                         "read_chunk_sizes": None,
                         "shards": None,
                     },
@@ -215,19 +216,24 @@ class ClassifyErrorTests(unittest.TestCase):
                 '"outcome":"PASS"', '"outcome":"PASS","extra":true', 1
             ),
             "unexpected PASS array field": valid.replace(
-                '"chunks":null', '"chunks":null,"extra":true', 1
+                '"shards":null', '"shards":null,"extra":true', 1
             ),
             "nested duplicate JSON key": valid.replace(
-                '"chunks":null',
-                '"chunks":null,"chunks":null',
+                '"shards":null',
+                '"shards":null,"shards":null',
                 1,
             ),
-            "NaN JSON constant": valid.replace('"chunks":null', '"chunks":[NaN]', 1),
+            "NaN JSON constant": valid.replace('"shards":null', '"shards":[NaN]', 1),
             "positive infinity JSON constant": valid.replace(
-                '"chunks":null', '"chunks":[Infinity]', 1
+                '"shards":null', '"shards":[Infinity]', 1
             ),
             "negative infinity JSON constant": valid.replace(
-                '"chunks":null', '"chunks":[-Infinity]', 1
+                '"shards":null', '"shards":[-Infinity]', 1
+            ),
+            "wrong Dask storage chunks": valid.replace('"chunks":[2,2]', '"chunks":[4,4]', 1),
+            "absent Dask storage chunks": valid.replace('"chunks":[2,2]', '"chunks":null', 1),
+            "non-integer Dask storage chunks": valid.replace(
+                '"chunks":[2,2]', '"chunks":[2.0,2]', 1
             ),
             "unexpected PASS shape": valid.replace('"shape":[10,10]', '"shape":[10,9]', 1),
             "non-integer PASS dimension": valid.replace('"shape":[10,10]', '"shape":["bad",10]', 1),
@@ -412,6 +418,7 @@ class SuiteIntegrationTests(unittest.TestCase):
         self.assertEqual(control["id"], "dask-aligned-control")
         self.assertEqual(control["status"], "PASS")
         self.assertEqual(control["runs"][0]["outcome"], "PASS")
+        self.assertEqual(control["runs"][0]["array"]["chunks"], [2, 2])
         expected_exit = 0 if all(case["status"] == "PASS" for case in report["scenarios"]) else 1
         self.assertEqual(report["exit_code"], expected_exit)
         self.assertEqual(set(report["package_versions"]), {"numpy", "dask", "xarray", "zarr"})

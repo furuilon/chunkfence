@@ -45,15 +45,17 @@ That environment must already provide NumPy, Dask Array, Xarray, and Zarr.
 
 ## Run
 
-```powershell
-chunkfence run
-chunkfence run --format json
-```
-
-After installation, use the aligned control to check that temporary storage can be written and read. A successful run lists just this scenario and exits with 0. Run the full suite above to inspect the three risk cases. See `chunkfence run --help` for all scenario IDs.
+Start with the aligned control. It checks whether the installed stack can write and read the known array in a temporary store and exits with 0 on success.
 
 ```powershell
 chunkfence run --scenario dask-aligned-control --repeat 1 --timeout-seconds 60
+```
+
+Then run the full suite to check the three additional cases.
+
+```powershell
+chunkfence run
+chunkfence run --format json
 ```
 
 You can also run the module directly:
@@ -70,7 +72,7 @@ On Windows, the Zarr asyncio event loop needs local loopback sockets. If the ali
 
 ## Read the result
 
-- `PASS` means a write completed and the readback shape, dtype, and every value exactly match the known answer.
+- `PASS` means the shape, dtype and values match the known answer. The two Dask cases also require their expected on-disk chunk shape.
 - `FAIL` means readback differs, any exception leaves the write outcome unverified, a scenario times out, a worker exits unexpectedly, output exceeds its limit, or its result protocol is invalid. This version does not treat an apparent upstream refusal as a pass.
 - Exit code `0` means every selected scenario passed; `1` means a risk or unverifiable scenario was found, including a scenario exception, timeout, or worker failure; `2` means a command-level error, such as invalid arguments, dependency loading failure, or an unhandled error that cannot be attributed to one scenario. Ordinary scenario errors are reported as `FAIL` and return `1`.
 

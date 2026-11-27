@@ -35,6 +35,10 @@ DASK_WORKERS = 2
 ZARR_ASYNC_CONCURRENCY = 2
 ZARR_THREADING_MAX_WORKERS = 2
 _DISTRIBUTIONS = ("numpy", "dask", "xarray", "zarr")
+_DASK_STORAGE_CHUNKS = {
+    "dask-misaligned-chunks": (4, 4),
+    "dask-aligned-control": (2, 2),
+}
 _PASS_ARRAY_LAYOUTS = {
     "xarray-rectilinear-append": ((4,), "float32"),
     "xarray-shards-auto": ((10,), "float32"),
@@ -191,6 +195,18 @@ def _reject_json_constant(value: str) -> NoReturn:
     raise ValueError(f"non-standard JSON constant: {value}")
 
 
+def _matches_storage_chunks(scenario: str, metadata: dict[str, object]) -> bool:
+    expected = _DASK_STORAGE_CHUNKS.get(scenario)
+    if expected is None:
+        return True
+    chunks = metadata.get("chunks")
+    return (
+        isinstance(chunks, list)
+        and all(type(size) is int for size in chunks)
+        and tuple(chunks) == expected
+    )
+
+
 def _parse_worker_output(
     output: bytes,
     scenario: str,
@@ -264,6 +280,7 @@ def _parse_worker_output(
                 or any(type(dimension) is not int or dimension < 0 for dimension in shape)
                 or tuple(shape) != expected_shape
                 or array.get("dtype") != expected_dtype
+                or not _matches_storage_chunks(scenario, array)
             ):
                 protocol_valid = False
                 break
@@ -420,13 +437,12 @@ def _run_once(name: str, stack: dict[str, Any], root: Path) -> dict[str, object]
             array_path = store / "v"
             actual_array = zarr.open_array(str(array_path), mode="r")
             actual = actual_array[:]
-        elif name in {"dask-misaligned-chunks", "dask-aligned-control"}:
+        elif name in _DASK_STORAGE_CHUNKS:
             expected = np.arange(100).reshape((10, 10))
             source = da.arange(100).reshape((10, 10)).rechunk((2, 2))
-            chunks = (4, 4) if name == "dask-misaligned-chunks" else (2, 2)
             before = _snapshot(store)
             operation_started = True
-            da.to_zarr(source, str(store), chunks=chunks, overwrite=True)
+            da.to_zarr(source, str(store), chunks=_DASK_STORAGE_CHUNKS[name], overwrite=True)
             actual_array = zarr.open_array(str(store), mode="r")
             actual = actual_array[:]
         else:
@@ -447,17 +463,21 @@ def _run_once(name: str, stack: dict[str, Any], root: Path) -> dict[str, object]
 
     equal, mismatch_count, same_dtype = _compare_arrays(expected, actual, np)
     same_shape = actual.shape == expected.shape
+    metadata = _array_info(actual_array)
+    layout_matches = _matches_storage_chunks(name, metadata)
+    passed = equal and layout_matches
+    detail = "shape, dtype, and values equal the known answer"
+    if not equal:
+        detail = "shape, dtype, or values differ from the known answer"
+    elif not layout_matches:
+        detail = "stored chunks differ from the scenario's expected chunk shape"
     result: dict[str, object] = {
-        "outcome": "PASS" if equal else "FAIL",
-        "detail": (
-            "shape, dtype, and values equal the known answer"
-            if equal
-            else "shape, dtype, or values differ from the known answer"
-        ),
+        "outcome": "PASS" if passed else "FAIL",
+        "detail": detail,
         "shape_matches": same_shape,
         "dtype_matches": same_dtype,
         "mismatch_count": mismatch_count,
-        "array": _array_info(actual_array),
+        "array": metadata,
     }
     if not equal:
         result["expected_shape"] = list(expected.shape)
